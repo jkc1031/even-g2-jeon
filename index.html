@@ -4086,8 +4086,8 @@ ${transcript}`;
     let evenEventBound = false;
 
     // G2 안경 화면(녹색 MicroLED, 2~3줄) 규격 맞춤 포맷터
-    const G2_MAX_LINES = 6;
-    const G2_MAX_CHARS = 240;
+    const G2_MAX_LINES = 5;
+    const G2_MAX_CHARS = 120;
     function formatForEvenG2(rawText) {
       if (!rawText) return "";
       const text = String(rawText).replace(/\r\n/g, "\n").trim();
@@ -4138,10 +4138,10 @@ ${transcript}`;
       const textPropData = {
         containerID: 1,
         containerName: "live_sub",
-        xPosition: 0,
-        yPosition: 0,
-        width: 640,
-        height: 350,
+        xPosition: 40,
+        yPosition: 65,
+        width: 560,
+        height: 220,
         content: content || "실시간 통역 대기 중",
         isEventCapture: 1
       };
