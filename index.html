@@ -1174,6 +1174,7 @@
     }
 
     function getIdleCommitDelayMs() {
+      if (selectedMicSource === "even" && groupMode !== "paragraph") return 1200;
       return groupMode === "paragraph" ? Math.max(getParaSilenceMs(), 3200) : 2800;
     }
 
@@ -3190,7 +3191,7 @@ ${transcript}`;
         estimatedTokens += Math.max(1, text.length * 0.6);
         updateStatsUI();
 
-        const isStable = $("stabilitySelect").value === "stable";
+        const isStable = $("stabilitySelect").value === "stable" && selectedMicSource !== "even";
         if (isStable) {
           if (!currentUtteranceStartTs) {
             currentUtteranceStartTs = Date.now();
@@ -3730,7 +3731,7 @@ ${transcript}`;
               currentOriginal = interimText.trim();
               renderHudActive();
 
-              const isStable = $("stabilitySelect").value === "stable";
+              const isStable = $("stabilitySelect").value === "stable" && selectedMicSource !== "even";
               if (!isStable && currentOriginal !== lastInterimSent && currentOriginal.length >= 3 && !interimTranslateTimer) {
                 interimTranslateTimer = setTimeout(async () => {
                   interimTranslateTimer = null;
@@ -4025,7 +4026,8 @@ ${transcript}`;
       if (!primaryOpen && !secondaryOpen) return;
 
       const now = performance.now();
-      const gateEnabled = true; // 무음 차단은 항상 ON
+      // 이븐 mic 경로는 무음 차단을 끈다: 안경 마이크는 음량이 작아 말소리가 차단되어 출력이 뭉쳐 나왔음
+      const gateEnabled = selectedMicSource !== "even";
       const threshold = parseFloat($("gateRange").value) / 100;
       const wasBlocked = gateEnabled && (now - lastVoiceTs > GATE_HOLD_MS);
 
@@ -4104,7 +4106,7 @@ ${transcript}`;
     let evenG2PendingText = null;
     let evenG2ThrottleTimer = null;
     let evenG2IsSending = false;
-    const EVEN_G2_THROTTLE_MS = 250; // BLE 대역폭 보호: 최소 250ms 간격
+    const EVEN_G2_THROTTLE_MS = 150; // 안경 실시간 갱신 간격 (BLE 전송이 끝나면 대기 없이 최신 텍스트 전송)
 
     // 안경에는 최근 확정 문장 2개 + 지금 말하는 문장을 함께 보냄 (폰 화면 흐름과 맞춤)
     let g2RecentLines = [];
@@ -4197,6 +4199,7 @@ ${transcript}`;
       const toSend = evenG2PendingText;
       evenG2PendingText = null;
       evenG2IsSending = true;
+      const sendT0 = performance.now();
       try {
         const sdk = window.EvenSDK || {};
         const attempts = [];
@@ -4229,6 +4232,7 @@ ${transcript}`;
         console.warn("G2 전송 예외:", outer);
       } finally {
         evenG2IsSending = false;
+        if (window.G2_DEBUG) console.debug("G2 send ms:", Math.round(performance.now() - sendT0), "chars:", toSend.length);
         if (evenG2PendingText !== null && !evenG2ThrottleTimer) {
           evenG2ThrottleTimer = setTimeout(() => {
             evenG2ThrottleTimer = null;
