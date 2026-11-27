@@ -3147,7 +3147,7 @@ ${transcript}`;
       currentUtteranceStartTs = (tailTranslated || tailOriginal) ? nowTs : 0;
       if (commitTranslated) {
         g2RecentLines.push(commitTranslated);
-        if (g2RecentLines.length > 2) g2RecentLines.shift();
+        if (g2RecentLines.length > 4) g2RecentLines.shift();
         pushTextToEvenG2(g2ComposeGlasses(""), true);
       }
       renderHudActive();
@@ -4086,13 +4086,15 @@ ${transcript}`;
     let evenEventBound = false;
 
     // G2 안경 화면(녹색 MicroLED, 2~3줄) 규격 맞춤 포맷터
+    const G2_MAX_LINES = 6;
+    const G2_MAX_CHARS = 240;
     function formatForEvenG2(rawText) {
       if (!rawText) return "";
       const text = String(rawText).replace(/\r\n/g, "\n").trim();
       if (!text) return "";
       const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
-      // 최근 2~3줄 유지, 전체 최대 160자 제한 (안경 시야각 최적화)
-      return lines.slice(-3).join("\n").slice(-160);
+      // 최근 G2_MAX_LINES줄, 전체 G2_MAX_CHARS자까지 표시 (튜닝 값)
+      return lines.slice(-G2_MAX_LINES).join("\n").slice(-G2_MAX_CHARS);
     }
 
     let evenG2LastSentText = "";
