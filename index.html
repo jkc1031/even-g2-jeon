@@ -2483,15 +2483,10 @@ ${contextText}`;
       }
 
       // G2 안경 렌즈 디스플레이 동기화 (BLE 쓰로틀링 전송)
-      if (eff === "none") {
-        if (text) pushTextToEvenG2(text, false);
-      } else if (cleanSub && text) {
-        pushTextToEvenG2(cleanSub + "\n" + text, false);
-      } else if (text) {
-        pushTextToEvenG2(text, false);
-      } else if (cleanSub) {
-        pushTextToEvenG2(cleanSub, false);
-      }
+      const g2Active = eff === "none"
+        ? text
+        : (cleanSub && text ? cleanSub + "\n" + text : (text || cleanSub));
+      if (g2Active || g2RecentLines.length) pushTextToEvenG2(g2ComposeGlasses(g2Active), false);
 
       scheduleHud();
     }
@@ -3151,7 +3146,9 @@ ${transcript}`;
       currentOriginal = tailOriginal;
       currentUtteranceStartTs = (tailTranslated || tailOriginal) ? nowTs : 0;
       if (commitTranslated) {
-        pushTextToEvenG2(commitTranslated, true);
+        g2RecentLines.push(commitTranslated);
+        if (g2RecentLines.length > 2) g2RecentLines.shift();
+        pushTextToEvenG2(g2ComposeGlasses(""), true);
       }
       renderHudActive();
 
@@ -4104,6 +4101,12 @@ ${transcript}`;
     let evenG2IsSending = false;
     const EVEN_G2_THROTTLE_MS = 250; // BLE 대역폭 보호: 최소 250ms 간격
 
+    // 안경에는 최근 확정 문장 2개 + 지금 말하는 문장을 함께 보냄 (폰 화면 흐름과 맞춤)
+    let g2RecentLines = [];
+    function g2ComposeGlasses(active) {
+      return [...g2RecentLines, active].filter(Boolean).join("\n");
+    }
+
     async function pushTextToEvenG2(text, force = false) {
       if (!evenBridge) return;
       const formatted = formatForEvenG2(text);
@@ -4236,6 +4239,7 @@ ${transcript}`;
         return;
       }
       setConnectionStatus("이븐 G2 연결 중...", "connecting");
+      g2RecentLines = [];
       try {
         evenBridge = await sdk.waitForEvenAppBridge();
         // audioControl(Glasses)는 시작 페이지 생성이 성공한 뒤에만 동작 (SDK 요구사항)
