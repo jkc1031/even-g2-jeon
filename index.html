@@ -4086,8 +4086,8 @@ ${transcript}`;
     let evenEventBound = false;
 
     // G2 안경 화면(녹색 MicroLED, 2~3줄) 규격 맞춤 포맷터
-    const G2_MAX_LINES = 5;
-    const G2_MAX_CHARS = 120;
+    const G2_MAX_LINES = 7;
+    const G2_MAX_CHARS = 90;
     function formatForEvenG2(rawText) {
       if (!rawText) return "";
       const text = String(rawText).replace(/\r\n/g, "\n").trim();
@@ -4106,7 +4106,8 @@ ${transcript}`;
     // 안경에는 최근 확정 문장 2개 + 지금 말하는 문장을 함께 보냄 (폰 화면 흐름과 맞춤)
     let g2RecentLines = [];
     function g2ComposeGlasses(active) {
-      return [...g2RecentLines, active].filter(Boolean).join("\n");
+      // 문장 사이에 보이지 않는 빈 줄(zero-width space)을 넣어 간격을 띄움
+      return [...g2RecentLines, active].filter(Boolean).join("\n\u200B\n");
     }
 
     async function pushTextToEvenG2(text, force = false) {
@@ -4139,9 +4140,9 @@ ${transcript}`;
         containerID: 1,
         containerName: "live_sub",
         xPosition: 40,
-        yPosition: 65,
+        yPosition: 120,
         width: 560,
-        height: 220,
+        height: 200,
         content: content || "실시간 통역 대기 중",
         isEventCapture: 1
       };
