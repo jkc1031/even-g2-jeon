@@ -1254,6 +1254,7 @@
       if (list) list.replaceChildren();
       if (loading) loading.classList.remove("hidden");
       overlay.classList.remove("hidden");
+      g2ShowReplyOnGlasses(null, true);
       updateR1FooterGuide();
     }
 
@@ -1297,6 +1298,7 @@
 
       list.replaceChildren(frag);
       overlay.classList.remove("hidden");
+      g2ShowReplyOnGlasses(lastReplySuggestions);
       const body = $("hudReplyBody");
       if (body) body.scrollTop = 0;
       updateR1FooterGuide();
@@ -1313,6 +1315,7 @@
       const loading = $("hudReplyLoading");
       if (loading) loading.classList.add("hidden");
       if (overlay) overlay.classList.add("hidden");
+      pushTextToEvenG2(g2ComposeGlasses(""), true);
       updateR1FooterGuide();
       scrollHudToBottom();
     }
@@ -2486,7 +2489,7 @@ ${contextText}`;
       const g2Active = eff === "none"
         ? text
         : (cleanSub && text ? cleanSub + "\n" + text : (text || cleanSub));
-      if (g2Active || g2RecentLines.length) pushTextToEvenG2(g2ComposeGlasses(g2Active), false);
+      if (!isReplyOverlayOpen && (g2Active || g2RecentLines.length)) pushTextToEvenG2(g2ComposeGlasses(g2Active), false);
 
       scheduleHud();
     }
@@ -4105,14 +4108,24 @@ ${transcript}`;
 
     // 안경에는 최근 확정 문장 2개 + 지금 말하는 문장을 함께 보냄 (폰 화면 흐름과 맞춤)
     let g2RecentLines = [];
+    function g2ShowReplyOnGlasses(items, loadingOnly = false) {
+      if (!evenBridge) return;
+      if (loadingOnly) {
+        pushTextToEvenG2("AI 예상 답변 생성 중...", true, true);
+        return;
+      }
+      const lines = (items || []).slice(0, 3).map((it, idx) => `${idx + 1}. ${it.en || ""}`);
+      pushTextToEvenG2(lines.join("\n\u200B\n") || "예상 답변 없음", true, true);
+    }
+
     function g2ComposeGlasses(active) {
       // 문장 사이에 보이지 않는 빈 줄(zero-width space)을 넣어 간격을 띄움
       return [...g2RecentLines, active].filter(Boolean).join("\n\u200B\n");
     }
 
-    async function pushTextToEvenG2(text, force = false) {
+    async function pushTextToEvenG2(text, force = false, raw = false) {
       if (!evenBridge) return;
-      const formatted = formatForEvenG2(text);
+      const formatted = raw ? String(text || "") : formatForEvenG2(text);
       if (formatted === evenG2LastSentText && !force) return;
 
       evenG2PendingText = formatted;
