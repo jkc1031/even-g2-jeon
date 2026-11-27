@@ -4114,8 +4114,13 @@ ${transcript}`;
         pushTextToEvenG2("AI 예상 답변 생성 중...", true, true);
         return;
       }
-      const lines = (items || []).slice(0, 3).map((it, idx) => `${idx + 1}. ${it.en || ""}`);
-      pushTextToEvenG2(lines.join("\n\u200B\n") || "예상 답변 없음", true, true);
+      // 영어 한 줄 + 한글 한 줄, 답변 사이에 빈 줄
+      const blocks = (items || []).slice(0, 3).map((it, idx) => {
+        const en = String(it.en || "").slice(0, 60);
+        const ko = String(it.ko || "").slice(0, 30);
+        return ko ? `${idx + 1}. ${en}\n   ${ko}` : `${idx + 1}. ${en}`;
+      });
+      pushTextToEvenG2(blocks.join("\n\u200B\n") || "예상 답변 없음", true, true);
     }
 
     function g2ComposeGlasses(active) {
