@@ -16,14 +16,28 @@ const stringify = (v) => { try { return JSON.stringify(v); } catch (e) { return 
     if (!sdk || typeof sdk.waitForEvenAppBridge !== "function") { log("SDK 없음"); return; }
     const bridge = await sdk.waitForEvenAppBridge();
     log("bridge OK");
-    const plain = { containerID: 1, containerName: "live_sub", xPosition: 0, yPosition: 0, width: 576, height: 288,
-      borderWidth: 0, borderColor: 5, paddingLength: 4, content: "TEST 0", isEventCapture: 1 };
-    const prop = sdk.TextContainerProperty ? new sdk.TextContainerProperty(plain) : plain;
-    const startPayload = sdk.CreateStartUpPageContainer
-      ? new sdk.CreateStartUpPageContainer({ containerTotalNum: 1, textObject: [prop] })
-      : { containerTotalNum: 1, textObject: [prop] };
-    const r0 = await bridge.createStartUpPageContainer(startPayload);
-    log("startup 결과: " + stringify(r0));
+    log("결과코드 정의: " + stringify(sdk.StartUpPageCreateResult));
+    const base = { containerID: 1, containerName: "live_sub", xPosition: 0, yPosition: 0, width: 576, height: 288, content: "TEST 0" };
+    const variants = [
+      ["A 최소", { ...base, isEventCapture: 1 }],
+      ["B 전체", { ...base, borderWidth: 0, borderColor: 5, paddingLength: 4, isEventCapture: 1 }],
+      ["C 텍스트색", { ...base, borderWidth: 0, borderColor: 5, paddingLength: 4, isEventCapture: 1, textColor: 1 }]
+    ];
+    let chosen = null;
+    for (const [name, p] of variants) {
+      const prop = sdk.TextContainerProperty ? new sdk.TextContainerProperty(p) : p;
+      const payload = sdk.CreateStartUpPageContainer
+        ? new sdk.CreateStartUpPageContainer({ containerTotalNum: 1, textObject: [prop] })
+        : { containerTotalNum: 1, textObject: [prop] };
+      try {
+        const r = await bridge.createStartUpPageContainer(payload);
+        log("startup " + name + " 결과: " + stringify(r));
+        if (r === 0 && !chosen) { chosen = name; break; }
+      } catch (e) {
+        log("startup " + name + " 오류: " + (e && e.message ? e.message : String(e)));
+      }
+    }
+    log("선택된 시작 형식: " + (chosen || "없음(모두 실패)"));
     let n = 0;
     setInterval(async () => {
       n++;
