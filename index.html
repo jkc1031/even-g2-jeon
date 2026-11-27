@@ -4164,23 +4164,7 @@ ${transcript}`;
         }
         return;
       } catch (e) {
-        console.warn("createStartUpPageContainer 실패, 대체 포맷 시도:", e);
-        try {
-          await bridge.createStartUpPageContainer({
-            containerTotalNum: 1,
-            textObject: [{
-              containerID: 1,
-              containerName: "live_sub",
-              xPosition: 0,
-              yPosition: 0,
-              width: 576,
-              height: 288,
-              content: initialText || "실시간 통역 대기 중"
-            }]
-          });
-        } catch (e2) {
-          console.warn("createStartUpPageContainer fallback 실패:", e2);
-        }
+        console.warn("createStartUpPageContainer 실패(재시도 안 함, 세션당 1회):", e);
       }
     }
 
