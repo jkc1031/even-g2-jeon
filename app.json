@@ -1,0 +1,6 @@
+{
+  "name": "even-g2-live-translate-personal",
+  "version": "0.1.0",
+  "description": "Personal use only - not published to EvenHub",
+  "permissions": ["g2-microphone"]
+}
