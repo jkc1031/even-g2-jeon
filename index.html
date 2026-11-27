@@ -4128,6 +4128,57 @@ ${transcript}`;
       }
     }
 
+    function makeG2ContainerPayload(content = "실시간 통역 대기 중") {
+      const sdk = window.EvenSDK;
+      const textPropData = {
+        containerID: 1,
+        containerName: "live_sub",
+        xPosition: 0,
+        yPosition: 0,
+        width: 576,
+        height: 288,
+        borderWidth: 0,
+        borderColor: 5,
+        paddingLength: 4,
+        content: content || "실시간 통역 대기 중",
+        isEventCapture: 1
+      };
+
+      const textObj = (sdk && typeof sdk.TextContainerProperty === "function")
+        ? new sdk.TextContainerProperty(textPropData)
+        : textPropData;
+
+      return (sdk && typeof sdk.CreateStartUpPageContainer === "function")
+        ? new sdk.CreateStartUpPageContainer({ containerTotalNum: 1, textObject: [textObj] })
+        : { containerTotalNum: 1, textObject: [textObj] };
+    }
+
+    async function initG2StartupScreen(bridge, initialText = "실시간 통역 대기 중") {
+      if (!bridge) return;
+      try {
+        const payload = makeG2ContainerPayload(initialText);
+        await bridge.createStartUpPageContainer(payload);
+      } catch (e) {
+        console.warn("createStartUpPageContainer 실패, 대체 포맷 시도:", e);
+        try {
+          await bridge.createStartUpPageContainer({
+            containerTotalNum: 1,
+            textObject: [{
+              containerID: 1,
+              containerName: "live_sub",
+              xPosition: 0,
+              yPosition: 0,
+              width: 576,
+              height: 288,
+              content: initialText || "실시간 통역 대기 중"
+            }]
+          });
+        } catch (e2) {
+          console.warn("createStartUpPageContainer fallback 실패:", e2);
+        }
+      }
+    }
+
     async function flushEvenG2Text() {
       if (!evenBridge || evenG2IsSending || evenG2PendingText === null) return;
       const toSend = evenG2PendingText;
@@ -4136,17 +4187,16 @@ ${transcript}`;
 
       try {
         if (typeof evenBridge.textContainerUpgrade === "function") {
-          await evenBridge.textContainerUpgrade({ containerId: 0, content: toSend });
+          // Even G2 SDK 정식 규격: containerID: 1
+          await evenBridge.textContainerUpgrade({
+            containerID: 1,
+            containerId: 1,
+            content: toSend
+          });
         } else if (typeof evenBridge.updatePageContainer === "function") {
-          await evenBridge.updatePageContainer({
-            containerTotal: 1,
-            containers: [{ containerType: 0, containerId: 0, content: toSend }]
-          });
+          await evenBridge.updatePageContainer(makeG2ContainerPayload(toSend));
         } else if (typeof evenBridge.rebuildPageContainer === "function") {
-          await evenBridge.rebuildPageContainer({
-            containerTotal: 1,
-            containers: [{ containerType: 0, containerId: 0, content: toSend }]
-          });
+          await evenBridge.rebuildPageContainer(makeG2ContainerPayload(toSend));
         }
         evenG2LastSentText = toSend;
       } catch (err) {
@@ -4168,10 +4218,7 @@ ${transcript}`;
       if (!sdk || typeof sdk.waitForEvenAppBridge !== "function") return null;
       try {
         evenBridge = await sdk.waitForEvenAppBridge();
-        await evenBridge.createStartUpPageContainer({
-          containerTotal: 1,
-          containers: [{ containerType: 0, content: "실시간 통역 대기 중" }]
-        });
+        await initG2StartupScreen(evenBridge, "실시간 통역 대기 중");
         return evenBridge;
       } catch (e) {
         console.warn("EvenAppBridge 연결 실패:", e);
@@ -4190,10 +4237,7 @@ ${transcript}`;
       try {
         evenBridge = await sdk.waitForEvenAppBridge();
         // audioControl(Glasses)는 시작 페이지 생성이 성공한 뒤에만 동작 (SDK 요구사항)
-        await evenBridge.createStartUpPageContainer({
-          containerTotal: 1,
-          containers: [{ containerType: 0, content: "실시간 통역 대기 중" }]
-        });
+        await initG2StartupScreen(evenBridge, "실시간 통역 대기 중");
         await evenBridge.audioControl(true, sdk.AudioInputSource.Glasses);
         evenAudioActive = true;
         if (!evenEventBound) evenBridge.onEvenHubEvent((ev) => {
@@ -4553,7 +4597,7 @@ ${transcript}`;
       { ko: "문단 분리 침묵 시간은 원하는 초 단위로 직접 입력할 수 있습니다.", en: "You can type any custom silence threshold in seconds for paragraph breaks." }
     ];
 
-    function startDemo() {
+    async function startDemo() {
       if (isRunning) {
         showToast("실시간 통역 중에는 데모를 실행할 수 없습니다.", "warn");
         return;
@@ -4561,6 +4605,10 @@ ${transcript}`;
       if (isDemoRunning) {
         stopDemo();
         return;
+      }
+
+      if (window.EvenSDK && !evenBridge) {
+        try { await ensureEvenBridge(); } catch (_) {}
       }
 
       closeReplyOverlay();
