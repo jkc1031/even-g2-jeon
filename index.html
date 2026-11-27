@@ -4184,23 +4184,36 @@ ${transcript}`;
       const toSend = evenG2PendingText;
       evenG2PendingText = null;
       evenG2IsSending = true;
-
       try {
+        const sdk = window.EvenSDK || {};
+        const attempts = [];
         if (typeof evenBridge.textContainerUpgrade === "function") {
-          // Even G2 SDK 정식 규격: containerID: 1
-          await evenBridge.textContainerUpgrade({
-            containerID: 1,
-            containerId: 1,
-            content: toSend
-          });
+          const plain = { containerID: 1, containerName: "live_sub", contentOffset: 0, contentLength: toSend.length, content: toSend };
+          const cls = typeof sdk.TextContainerUpgrade === "function" ? new sdk.TextContainerUpgrade(plain) : plain;
+          attempts.push(["upgrade-class", () => evenBridge.textContainerUpgrade(cls)]);
+          attempts.push(["upgrade-plain", () => evenBridge.textContainerUpgrade({ containerID: 1, containerName: "live_sub", content: toSend })]);
         } else if (typeof evenBridge.updatePageContainer === "function") {
-          await evenBridge.updatePageContainer(makeG2ContainerPayload(toSend));
-        } else if (typeof evenBridge.rebuildPageContainer === "function") {
-          await evenBridge.rebuildPageContainer(makeG2ContainerPayload(toSend));
+          attempts.push(["update", () => evenBridge.updatePageContainer(makeG2ContainerPayload(toSend))]);
         }
-        evenG2LastSentText = toSend;
-      } catch (err) {
-        console.warn("G2 안경 텍스트 전송 실패:", err);
+        let ok = false;
+        let lastErr = "지원되는 전송 함수 없음";
+        for (const [name, fn] of attempts) {
+          try {
+            const res = await fn();
+            if (res === undefined || res === null || res === 0 || res === true) { ok = true; break; }
+            lastErr = name + " 결과코드: " + JSON.stringify(res);
+          } catch (err) {
+            lastErr = name + " 오류: " + (err && err.message ? err.message : String(err));
+          }
+        }
+        if (ok) {
+          evenG2LastSentText = toSend;
+        } else {
+          console.warn("G2 안경 텍스트 전송 실패:", lastErr);
+          showToast("안경 전송 실패 - " + lastErr, "error");
+        }
+      } catch (outer) {
+        console.warn("G2 전송 예외:", outer);
       } finally {
         evenG2IsSending = false;
         if (evenG2PendingText !== null && !evenG2ThrottleTimer) {
