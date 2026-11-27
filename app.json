@@ -1,6 +1,12 @@
 {
-  "name": "even-g2-live-translate-personal",
+  "edition": "202601",
+  "package_id": "com.personal.livetranslate",
+  "name": "LiveTranslate",
   "version": "0.1.0",
-  "description": "Personal use only - not published to EvenHub",
-  "permissions": ["g2-microphone"]
+  "description": "Personal Live Translate HUD for Even G2",
+  "entrypoint": "index.html",
+  "min_sdk_version": "0.1.0",
+  "permissions": [
+    "g2-microphone"
+  ]
 }
