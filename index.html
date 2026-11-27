@@ -4,7 +4,9 @@
 <style>body{font-family:monospace;background:#111;color:#0f0;padding:12px;font-size:14px;white-space:pre-wrap}</style>
 </head><body>
 <div id="log">[테스트 시작]</div>
-<script>
+<script type="module">
+import * as EvenSDK from "https://esm.sh/@evenrealities/even_hub_sdk";
+window.EvenSDK = EvenSDK;
 const logEl = document.getElementById("log");
 const log = (m) => { logEl.textContent += "\n" + m; };
 const stringify = (v) => { try { return JSON.stringify(v); } catch (e) { return String(v); } };
