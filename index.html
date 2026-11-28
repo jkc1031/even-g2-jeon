@@ -254,7 +254,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.13</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.14</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -2150,7 +2150,12 @@ ${contextText}`;
       const eff = getEffectiveSubLayout();
 
       const hintMap = { below: "줄 아래", side: "좌 | 우", split: "상 / 하", none: "분할없음" };
-      if ($("subLayoutHint")) $("subLayoutHint").textContent = hintMap[subLayoutMode] || "분할없음";
+      const baseHint = hintMap[subLayoutMode] || "분할없음";
+      let hintText = baseHint;
+      if ((subLayoutMode === "side" || subLayoutMode === "split") && eff === "below") {
+        hintText = `${baseHint} → 줄 아래 (${!showDualSub ? "보조 자막 꺼짐" : "한↔영 양방향 모드"})`;
+      }
+      if ($("subLayoutHint")) $("subLayoutHint").textContent = hintText;
 
       const activeBtnCls = "py-1.5 px-1 rounded-lg text-[10.5px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition text-center truncate";
       const idleBtnCls = "py-1.5 px-1 rounded-lg text-[10.5px] font-medium text-slate-400 hover:text-slate-200 border border-transparent transition text-center truncate";
@@ -5346,12 +5351,21 @@ ${transcript}`;
       subLayoutMode = "below";
       applySubLayoutUI(true);
     };
+    // 좌|우 / 상|하는 보조 자막이 있어야 의미가 있으므로, 누르면 보조 자막을 자동으로 켭니다
+    function enableDualForSplit() {
+      if (showDualSub) return;
+      showDualSub = true;
+      store.set("g2_dual_sub", true);
+      if ($("dualSubToggle")) $("dualSubToggle").checked = true;
+    }
     $("btnSubLayoutSide").onclick = () => {
       subLayoutMode = "side";
+      enableDualForSplit();
       applySubLayoutUI(true);
     };
     $("btnSubLayoutSplit").onclick = () => {
       subLayoutMode = "split";
+      enableDualForSplit();
       applySubLayoutUI(true);
     };
     if ($("btnSubLayoutNone")) {
