@@ -4102,6 +4102,106 @@ ${transcript}`;
       return lines.slice(-G2_MAX_LINES).join("\n").slice(-G2_MAX_CHARS);
     }
 
+    // 지연 진단용 통계 (콘솔에서 window.g2Stats() 호출)
+    const g2Stat = { audioFrames: 0, lastAudioTs: 0, audioGapSum: 0, audioGapMax: 0, audioBytes: 0,
+      sends: 0, sendMsSum: 0, sendMsMax: 0, lagSum: 0, lagMax: 0, pendingAt: 0 };
+    window.g2Stats = (quiet = false) => {
+      const s2 = g2Stat;
+      const out = {
+        audioFrames: s2.audioFrames,
+        audioAvgFrameBytes: s2.audioFrames ? Math.round(s2.audioBytes / s2.audioFrames) : 0,
+        audioAvgGapMs: s2.audioFrames > 1 ? Math.round(s2.audioGapSum / (s2.audioFrames - 1)) : 0,
+        audioMaxGapMs: Math.round(s2.audioGapMax),
+        glassesSends: s2.sends,
+        glassesAvgSendMs: s2.sends ? Math.round(s2.sendMsSum / s2.sends) : 0,
+        glassesMaxSendMs: Math.round(s2.sendMsMax),
+        glassesAvgLagMs: s2.sends ? Math.round(s2.lagSum / s2.sends) : 0,
+        glassesMaxLagMs: Math.round(s2.lagMax)
+      };
+      if (!quiet) console.table(out);
+      return out;
+    };
+
+    // 폰 화면 진단 패널 (안경을 쓴 채로도 폰을 보면 값을 확인할 수 있음)
+    let g2DiagTimer = null;
+    function getG2DiagEl() {
+      let el = document.getElementById("g2DiagPanel");
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "g2DiagPanel";
+        el.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:rgba(0,0,0,0.85);color:#7CFC9A;font:13px/1.5 monospace;padding:10px 12px;border-radius:10px;white-space:pre-wrap;";
+        const close = document.createElement("button");
+        close.textContent = "닫기";
+        close.style.cssText = "position:absolute;right:8px;top:6px;background:#333;color:#fff;border:0;border-radius:6px;padding:4px 10px;font-size:12px;";
+        close.onclick = () => { el.remove(); if (g2DiagTimer) { clearInterval(g2DiagTimer); g2DiagTimer = null; } };
+        el.appendChild(close);
+        const body = document.createElement("div");
+        body.id = "g2DiagBody";
+        body.style.marginTop = "4px";
+        el.appendChild(body);
+        document.body.appendChild(el);
+      }
+      return document.getElementById("g2DiagBody");
+    }
+    function renderG2DiagPanel() {
+      const body = getG2DiagEl();
+      const x = window.g2Stats ? window.g2Stats(true) : null;
+      if (!x) return;
+      body.textContent =
+        "[이븐 진단]\n" +
+        "안경 마이크 프레임: " + x.audioFrames + "개\n" +
+        "  프레임 평균 간격: " + x.audioAvgGapMs + " ms\n" +
+        "  프레임 최대 간격: " + x.audioMaxGapMs + " ms\n" +
+        "안경 화면 전송: " + x.glassesSends + "회\n" +
+        "  전송 평균 시간: " + x.glassesAvgSendMs + " ms\n" +
+        "  전송 최대 시간: " + x.glassesMaxSendMs + " ms\n" +
+        "  말 → 안경 표시 평균: " + x.glassesAvgLagMs + " ms\n" +
+        "  말 → 안경 표시 최대: " + x.glassesMaxLagMs + " ms";
+    }
+    function startG2DiagPanel() {
+      renderG2DiagPanel();
+      if (!g2DiagTimer) g2DiagTimer = setInterval(renderG2DiagPanel, 1000);
+    }
+
+    // 이븐 마이크 음질 처리: 저음 잡음 제거(고역통과) → 음량 자동 조절 → 작은 잡음 감쇠 → 찌그러짐 방지 리미터
+    const evenDsp = { px: 0, py: 0, gain: 1 };
+    function evenDspReset() { evenDsp.px = 0; evenDsp.py = 0; evenDsp.gain = 1; }
+    function evenDspProcess(raw) {
+      const n = raw.length;
+      const hp = new Float32Array(n);
+      const a = 0.955; // 약 120Hz 고역통과 (16kHz 기준)
+      let px = evenDsp.px, py = evenDsp.py, sumSq = 0;
+      for (let i = 0; i < n; i++) {
+        const x = raw[i];
+        const y = a * (py + x - px);
+        px = x; py = y; hp[i] = y; sumSq += y * y;
+      }
+      evenDsp.px = px; evenDsp.py = py;
+      const rmsN = Math.sqrt(sumSq / Math.max(1, n)) / 32768;
+      // 음량 자동 조절: 목표 음량 0.12, 최대 배율은 설정 슬라이더 값(기본 2)
+      const maxGain = Math.max(1, evenMicGain);
+      const want = rmsN > 0.004 ? Math.min(maxGain, Math.max(1, 0.12 / rmsN)) : 1;
+      evenDsp.gain += (want - evenDsp.gain) * 0.25;
+      // 아주 작은 소리(잡음 구간)는 줄이되 끄지는 않음
+      const atten = rmsN < 0.006 ? 0.35 : 1;
+      const out = new Int16Array(n);
+      let outSq = 0;
+      for (let i = 0; i < n; i++) {
+        let v = hp[i] * evenDsp.gain * atten;
+        // 찌그러짐 방지: 24000 넘는 부분은 눌러서 제한
+        if (v > 24000) v = 24000 + (v - 24000) * 0.2;
+        else if (v < -24000) v = -24000 + (v + 24000) * 0.2;
+        if (v > 32767) v = 32767; else if (v < -32768) v = -32768;
+        out[i] = Math.round(v);
+        outSq += out[i] * out[i];
+      }
+      return { pcm: out, rms: Math.sqrt(outSq / Math.max(1, n)) / 32768 };
+    }
+
+    // 페이지를 열면 바로 패널 표시 (번역 시작 여부와 무관)
+    window.addEventListener("load", () => startG2DiagPanel());
+    if (document.readyState === "complete") startG2DiagPanel();
+
     let evenG2LastSentText = "";
     let evenG2PendingText = null;
     let evenG2ThrottleTimer = null;
@@ -4136,6 +4236,7 @@ ${transcript}`;
       if (formatted === evenG2LastSentText && !force) return;
 
       evenG2PendingText = formatted;
+      if (!g2Stat.pendingAt) g2Stat.pendingAt = performance.now();
 
       if (force) {
         if (evenG2ThrottleTimer) {
@@ -4200,6 +4301,8 @@ ${transcript}`;
       evenG2PendingText = null;
       evenG2IsSending = true;
       const sendT0 = performance.now();
+      const lagStart = g2Stat.pendingAt || sendT0;
+      g2Stat.pendingAt = 0;
       try {
         const sdk = window.EvenSDK || {};
         const attempts = [];
@@ -4232,12 +4335,16 @@ ${transcript}`;
         console.warn("G2 전송 예외:", outer);
       } finally {
         evenG2IsSending = false;
-        if (window.G2_DEBUG) console.debug("G2 send ms:", Math.round(performance.now() - sendT0), "chars:", toSend.length);
+        const sendMs = performance.now() - sendT0;
+        const lagMs = performance.now() - lagStart;
+        g2Stat.sends++; g2Stat.sendMsSum += sendMs; g2Stat.sendMsMax = Math.max(g2Stat.sendMsMax, sendMs);
+        g2Stat.lagSum += lagMs; g2Stat.lagMax = Math.max(g2Stat.lagMax, lagMs);
+        if (window.G2_DEBUG) console.debug("G2 send ms:", Math.round(sendMs), "lag ms:", Math.round(lagMs), "chars:", toSend.length);
         if (evenG2PendingText !== null && !evenG2ThrottleTimer) {
           evenG2ThrottleTimer = setTimeout(() => {
             evenG2ThrottleTimer = null;
             flushEvenG2Text();
-          }, EVEN_G2_THROTTLE_MS);
+          }, 0);
         }
       }
     }
@@ -4264,6 +4371,7 @@ ${transcript}`;
         return;
       }
       setConnectionStatus("이븐 G2 연결 중...", "connecting");
+      evenDspReset();
       g2RecentLines = [];
       try {
         evenBridge = await sdk.waitForEvenAppBridge();
@@ -4274,16 +4382,23 @@ ${transcript}`;
         if (!evenEventBound) evenBridge.onEvenHubEvent((ev) => {
           const pcm = ev && ev.audioEvent && ev.audioEvent.audioPcm;
           if (!pcm || !isRunning || isPaused) return;
+          g2Stat.audioFrames++;
+          const nowA = performance.now();
+          if (g2Stat.lastAudioTs) {
+            const gap = nowA - g2Stat.lastAudioTs;
+            g2Stat.audioGapSum += gap;
+            if (gap > g2Stat.audioGapMax) g2Stat.audioGapMax = gap;
+          }
+          g2Stat.lastAudioTs = nowA;
+          g2Stat.audioBytes += pcm.byteLength || pcm.length || 0;
           // PCM 16kHz 16bit mono signed little-endian -> Int16Array
           const u8 = pcm instanceof Uint8Array ? pcm : new Uint8Array(pcm);
           const n = u8.byteLength >> 1;
           const dv = new DataView(u8.buffer, u8.byteOffset, n * 2);
           const raw = new Int16Array(n);
           for (let i = 0; i < n; i++) raw[i] = dv.getInt16(i * 2, true);
-          const boosted = applyPcmGain(raw, evenMicGain);
-          let sumSq = 0;
-          for (let i = 0; i < n; i++) sumSq += boosted[i] * boosted[i];
-          handleAudioChunk(Math.sqrt(sumSq / Math.max(1, n)) / 32768, boosted);
+          const dsp = evenDspProcess(raw);
+          handleAudioChunk(dsp.rms, dsp.pcm);
         });
         evenEventBound = true;
       } catch (err) {
@@ -4311,6 +4426,7 @@ ${transcript}`;
       renderHudHistory();
       renderHudActive();
       openWebSocketSessions();
+      startG2DiagPanel();
     }
 
     async function stopEvenAudio() {
