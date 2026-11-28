@@ -254,7 +254,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate</h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.6</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -486,7 +486,7 @@
               <span>이븐 mic 입력 게인</span>
               <span id="evenGainLabel" class="text-emerald-400 hud-mono">x2.0</span>
             </div>
-            <input id="evenGainRange" type="range" min="1" max="5" step="0.5" value="2" class="w-full" />
+            <input id="evenGainRange" type="range" min="1" max="8" step="0.5" value="6" class="w-full" />
           </div>
 
           <button id="btnStartStop" type="button" class="w-full py-3 px-4 rounded-xl font-semibold text-sm bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-2">
@@ -1173,7 +1173,7 @@
     const wsDecoder = new TextDecoder("utf-8");
     const CHUNK_MS = 40;
     const GATE_HOLD_MS = 1800;
-    const PREROLL_MAX = 12;
+    const PREROLL_MAX = 20;
 
     // 문단 묶기 분리 기준 (사용자 직접 입력 침묵 시간 0.1~60초 · 최대 4문장 · 최대 150자)
     let paraSilenceSec = parseFloat(store.get("g2_para_silence_sec", "3.5"));
@@ -2508,9 +2508,8 @@ ${contextText}`;
       }
 
       // G2 안경 렌즈 디스플레이 동기화 (BLE 쓰로틀링 전송)
-      const g2Active = eff === "none"
-        ? text
-        : (cleanSub && text ? cleanSub + "\n" + text : (text || cleanSub));
+      // 안경에는 번역문만 표시 (번역 전 원문이 잠깐 보였다가 바뀌는 현상 방지)
+      const g2Active = (currentTranslated || "").trim();
       if (!isReplyOverlayOpen && (g2Active || g2RecentLines.length)) pushTextToEvenG2(g2ComposeGlasses(g2Active), false);
 
       scheduleHud();
@@ -4916,7 +4915,7 @@ ${transcript}`;
     }
 
     // 이븐 mic 입력 게인: PCM 16bit 샘플에 곱해 클리핑 방지 후 반환 (SDK audioPcm 수신 시 사용)
-    let evenMicGain = Math.min(5, Math.max(1, parseFloat(store.get("g2_even_gain", "2")) || 2));
+    let evenMicGain = Math.min(8, Math.max(1, parseFloat(store.get("g2_even_gain_v2", "6")) || 6));
     function applyPcmGain(int16, gain = evenMicGain) {
       const out = new Int16Array(int16.length);
       for (let i = 0; i < int16.length; i++) {
@@ -4926,8 +4925,8 @@ ${transcript}`;
       return out;
     }
     function setEvenMicGain(v) {
-      evenMicGain = Math.min(5, Math.max(1, parseFloat(v) || 1));
-      store.set("g2_even_gain", String(evenMicGain));
+      evenMicGain = Math.min(8, Math.max(1, parseFloat(v) || 1));
+      store.set("g2_even_gain_v2", String(evenMicGain));
       const lb = $("evenGainLabel");
       if (lb) lb.textContent = "x" + evenMicGain.toFixed(1);
     }
@@ -4980,14 +4979,20 @@ ${transcript}`;
     // ==========================================
     // [1/3 단계] Gemini Multi-Key 관리 모듈
     // ==========================================
+    // 개인용 기본 API 키 (앱 재실행 시에도 항상 사용)
+    const BUILTIN_API_KEYS = [];
+
     function getApiKeys() {
+      let stored = [];
       try {
-        const raw = store.get("g2_api_keys", "[]");
-        let list = JSON.parse(raw);
-        if (Array.isArray(list) && list.length > 0) return list;
+        const list = JSON.parse(store.get("g2_api_keys", "[]"));
+        if (Array.isArray(list)) stored = list;
       } catch (e) {}
-      const single = (store.get("g2_api_key", "") || "").trim();
-      return single ? [single] : [];
+      if (stored.length === 0) {
+        const single = (store.get("g2_api_key", "") || "").trim();
+        if (single) stored = [single];
+      }
+      return Array.from(new Set([...BUILTIN_API_KEYS, ...stored].map(k => (k || "").trim()).filter(Boolean)));
     }
 
     function saveApiKeys(keys) {
