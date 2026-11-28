@@ -4164,6 +4164,9 @@ ${transcript}`;
     }
 
     // 이븐 마이크 음질 처리: 저음 잡음 제거(고역통과) → 음량 자동 조절 → 작은 잡음 감쇠 → 찌그러짐 방지 리미터
+    // 음질 처리 on/off (기본 OFF: 직전 테스트에서 품질이 나빠져서 기존 방식으로 되돌림)
+    let EVEN_DSP_ENABLED = false;
+    window.setEvenDsp = (on) => { EVEN_DSP_ENABLED = !!on; console.log("이븐 음질 처리:", EVEN_DSP_ENABLED ? "ON" : "OFF"); };
     const evenDsp = { px: 0, py: 0, gain: 1 };
     function evenDspReset() { evenDsp.px = 0; evenDsp.py = 0; evenDsp.gain = 1; }
     function evenDspProcess(raw) {
@@ -4397,8 +4400,15 @@ ${transcript}`;
           const dv = new DataView(u8.buffer, u8.byteOffset, n * 2);
           const raw = new Int16Array(n);
           for (let i = 0; i < n; i++) raw[i] = dv.getInt16(i * 2, true);
-          const dsp = evenDspProcess(raw);
-          handleAudioChunk(dsp.rms, dsp.pcm);
+          if (EVEN_DSP_ENABLED) {
+            const dsp = evenDspProcess(raw);
+            handleAudioChunk(dsp.rms, dsp.pcm);
+          } else {
+            const boosted = applyPcmGain(raw, evenMicGain);
+            let sumSq = 0;
+            for (let i = 0; i < n; i++) sumSq += boosted[i] * boosted[i];
+            handleAudioChunk(Math.sqrt(sumSq / Math.max(1, n)) / 32768, boosted);
+          }
         });
         evenEventBound = true;
       } catch (err) {
