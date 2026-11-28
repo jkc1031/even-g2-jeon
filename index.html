@@ -705,6 +705,14 @@
               </div>
 
               <div>
+                <label for="replyModelSelect" class="block text-[11px] text-slate-400 mb-1">AI 예상 답변 엔진</label>
+                <select id="replyModelSelect" class="w-full bg-[#0e1118] border border-slate-700/80 focus:border-emerald-400 rounded-xl px-2.5 py-2 text-xs text-slate-100 outline-none">
+                  <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (기본 · 빠름)</option>
+                  <option value="gemini-3.6-flash">Gemini 3.6 Flash (정확도 우선 · 느림)</option>
+                </select>
+              </div>
+
+              <div>
                 <label for="stabilitySelect" class="block text-[11px] text-slate-400 mb-1">자막 출력 방식 (어순 흔들림 제어)</label>
                 <select id="stabilitySelect" class="w-full bg-[#0e1118] border border-slate-700/80 focus:border-emerald-400 rounded-xl px-2.5 py-2 text-xs text-slate-100 outline-none">
                   <option value="instant" selected>초저지연 모드 (단어마다 즉시 갱신 · 추천)</option>
@@ -1375,6 +1383,13 @@
       };
     }
 
+    const REPLY_MODEL_IDS = ["gemini-3.5-flash-lite", "gemini-3.6-flash"];
+    const REPLY_MODEL_DEFAULT = "gemini-3.5-flash-lite";
+    function getReplyModelId() {
+      const v = store.get("g2_reply_model_v1", REPLY_MODEL_DEFAULT);
+      return REPLY_MODEL_IDS.includes(v) ? v : REPLY_MODEL_DEFAULT;
+    }
+
     async function fetchReplySuggestions(contextText, excludeList, apiKey, signal) {
       const avoidBlock = (excludeList && excludeList.length > 0)
         ? `\nDo NOT repeat or closely paraphrase any of these previously suggested replies:\n${excludeList.map((s) => `- ${s}`).join("\n")}\n`
@@ -1392,7 +1407,7 @@ Recent conversation:
 ${contextText}`;
 
       const res = await fetchWithKeyFailover(
-        (k) => `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(k)}`,
+        (k) => `https://generativelanguage.googleapis.com/v1beta/models/${getReplyModelId()}:generateContent?key=${encodeURIComponent(k)}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -4097,8 +4112,8 @@ ${transcript}`;
     let evenEventBound = false;
 
     // G2 안경 화면(녹색 MicroLED, 2~3줄) 규격 맞춤 포맷터
-    const G2_MAX_LINES = 7;
-    const G2_MAX_CHARS = 90;
+    const G2_MAX_LINES = 8;
+    const G2_MAX_CHARS = 110;
     function formatForEvenG2(rawText) {
       if (!rawText) return "";
       const text = String(rawText).replace(/\r\n/g, "\n").trim();
@@ -5156,6 +5171,8 @@ ${transcript}`;
       const savedEngine = store.get("g2_engine_v3", "live-translate");
       $("engineSelect").value = ENGINE_PRESETS[savedEngine] ? savedEngine : "live-translate";
 
+      $("replyModelSelect").value = getReplyModelId();
+
       const defaultModel = ENGINE_PRESETS[$("engineSelect").value].model;
       $("modelInput").value = store.get("g2_model_v3", defaultModel) || defaultModel;
 
@@ -5454,6 +5471,12 @@ ${transcript}`;
         inp.type = "password";
         $("btnToggleKey").textContent = "보기";
       }
+    };
+
+    $("replyModelSelect").onchange = () => {
+      const v = $("replyModelSelect").value;
+      store.set("g2_reply_model_v1", REPLY_MODEL_IDS.includes(v) ? v : REPLY_MODEL_DEFAULT);
+      showToast(`AI 예상 답변 엔진: ${v}`, "info");
     };
 
     $("engineSelect").onchange = () => {
