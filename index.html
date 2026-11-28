@@ -3172,7 +3172,7 @@ ${transcript}`;
       currentUtteranceStartTs = (tailTranslated || tailOriginal) ? nowTs : 0;
       if (commitTranslated) {
         g2RecentLines.push(commitTranslated);
-        if (g2RecentLines.length > 5) g2RecentLines.shift();
+        if (g2RecentLines.length > 6) g2RecentLines.shift();
         pushTextToEvenG2(g2ComposeGlasses(""), true);
       }
       renderHudActive();
@@ -4112,7 +4112,7 @@ ${transcript}`;
     let evenEventBound = false;
 
     // G2 안경 화면(녹색 MicroLED, 2~3줄) 규격 맞춤 포맷터
-    const G2_MAX_LINES = 5;
+    const G2_MAX_LINES = 6;
     const G2_MAX_CHARS = 160;
     function formatForEvenG2(rawText) {
       if (!rawText) return "";
