@@ -254,7 +254,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.8</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.10</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -4197,13 +4197,15 @@ ${transcript}`;
         pushTextToEvenG2("AI 예상 답변 생성 중...", true, true);
         return;
       }
-      // 영어 한 줄 + 한글 한 줄, 답변 사이에 빈 줄
-      const blocks = (items || []).slice(0, 3).map((it, idx) => {
-        const en = String(it.en || "").slice(0, 60);
-        const ko = String(it.ko || "").slice(0, 30);
-        return ko ? `${idx + 1}. ${en}\n   ${ko}` : `${idx + 1}. ${en}`;
+      // [B안] coach 카드 형식: 헤더 + 번호별 영어 줄 + (한글 줄), 글자 자르기 없음
+      const items3 = (items || []).slice(0, 3);
+      const blocks = items3.map((it, idx) => {
+        const en = String(it.en || "-");
+        const ko = String(it.ko || "").trim();
+        return ko ? `${idx + 1}. ${en}\n   (${ko})` : `${idx + 1}. ${en}`;
       });
-      pushTextToEvenG2(blocks.join("\n\u200B\n") || "예상 답변 없음", true, true);
+      const body = blocks.join("\n\u200B\n") || "예상 답변 없음";
+      pushTextToEvenG2("[예상 답변]\n" + body, true, true);
     }
 
     function g2ComposeGlasses(active) {
