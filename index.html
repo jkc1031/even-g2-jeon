@@ -4178,7 +4178,8 @@ ${transcript}`;
     // 안경에는 최근 확정 문장 2개 + 지금 말하는 문장을 함께 보냄 (폰 화면 흐름과 맞춤)
     let g2RecentLines = [];
     function g2ShowReplyOnGlasses(items, loadingOnly = false) {
-      if (!evenBridge) return;
+      // 이븐 mic(안경 모드)일 때만 안경에 예상 답변 표시
+      if (!evenBridge || selectedMicSource !== "even") return;
       if (loadingOnly) {
         pushTextToEvenG2("AI 예상 답변 생성 중...", true, true);
         return;
@@ -4293,7 +4294,8 @@ ${transcript}`;
           evenG2LastSentText = toSend;
         } else {
           console.warn("G2 안경 텍스트 전송 실패:", lastErr);
-          showToast("안경 전송 실패 - " + lastErr, "error");
+          // 안경 모드가 아닐 때는 안경 전송 실패를 사용자에게 알리지 않음
+          if (selectedMicSource === "even") showToast("안경 전송 실패 - " + lastErr, "error");
         }
       } catch (outer) {
         console.warn("G2 전송 예외:", outer);
