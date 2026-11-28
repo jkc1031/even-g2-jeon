@@ -548,6 +548,12 @@
           <!-- 탭 1: 스마트폰 설정 -->
           <div id="tabSettings" class="flex-1 min-h-0 overflow-y-auto custom-scroll pr-1 space-y-3.5 pb-2">
 
+            <!-- 설정 초기화 (API 키·대화 기록은 유지) -->
+            <div class="p-3 rounded-2xl bg-[#151922] border border-slate-800/90 flex items-center justify-between gap-2">
+              <p class="text-[10px] text-slate-400 leading-snug">설정을 기본값으로 되돌립니다. API 키와 대화 기록은 유지됩니다.</p>
+              <button id="btnResetDefaults" type="button" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-xl text-xs font-semibold shrink-0 transition">기본값 초기화</button>
+            </div>
+
             <!-- Gemini API 카드 -->
             <div class="p-3.5 rounded-2xl bg-[#151922] border border-slate-800/90 space-y-3">
               <div class="flex items-center justify-between">
@@ -5507,6 +5513,19 @@ ${transcript}`;
       });
     }
 
+    $("btnResetDefaults").onclick = () => {
+      if (!confirm("설정을 기본값으로 초기화할까요? (API 키와 대화 기록은 유지됩니다)")) return;
+      const keep = new Set(["g2_api_key", "g2_api_keys", "g2_history_sessions_v1"]);
+      try {
+        const del = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith("g2_") && !keep.has(k)) del.push(k);
+        }
+        del.forEach((k) => localStorage.removeItem(k));
+      } catch (e) {}
+      location.reload();
+    };
     $("btnToggleKey").onclick = () => {
       const inp = $("apiKeyInput");
       if (inp.type === "password") {
