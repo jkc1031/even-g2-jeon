@@ -254,13 +254,13 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.10</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.12</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
     <div class="flex items-center gap-2">
       <button id="btnOpenApiKey" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-700/80 hover:bg-emerald-600 text-white border border-emerald-500/60 transition">
-        ⚙ 설정-API키 <span id="headerKeyCount" class="font-mono font-normal text-emerald-100/80"></span>
+        ⚙ API <span id="headerKeyCount" class="font-mono font-normal text-emerald-100/80"></span>
       </button>
       <button id="btnTogglePanel" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition">
         <span id="togglePanelLabel">설정창 숨기기</span>
@@ -825,6 +825,17 @@
                 <label class="relative inline-flex items-center cursor-pointer">
                   <input id="dualSubToggle" type="checkbox" checked class="sr-only peer" />
                   <div class="w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500/40 border border-slate-600 peer-checked:border-emerald-400 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-200 peer-checked:after:bg-emerald-400 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+                </label>
+              </div>
+
+              <div class="flex items-center justify-between pt-1">
+                <div>
+                  <p class="text-xs text-slate-200">PC 안정 표시</p>
+                  <p class="text-[11px] text-slate-500">글자 효과·스크롤 애니메이션을 끄고 0.25초 간격으로 묶어서 표시 (창 크기와 무관)</p>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer">
+                  <input id="pcStableToggle" type="checkbox" checked class="sr-only peer" />
+                  <div class="w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500/40 border border-slate-600 peer-checked:border-emerald-400 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-200 peer-checked:after:translate-x-5 after:rounded-full after:h-4 after:w-4 after:transition-all"></div>
                 </label>
               </div>
 
@@ -1983,6 +1994,11 @@ ${contextText}`;
     let hudScrollPending = true;
     let hudRaf = 0;
     let smoothReveal = store.get("g2_smooth", "true") === "true";
+    // PC 안정 표시: 글자 효과·스크롤 애니메이션 끄고, 잦은 갱신을 묶어서 차분하게 표시 (기본 ON)
+    const PC_STABLE_INTERVAL_MS = 250;
+    let pcStable = store.get("g2_pc_stable", "true") === "true";
+    let pcLastRender = 0;
+    let pcStableTimer = null;
     let showDualSub = store.get("g2_dual_sub", "true") === "true";
     let subLayoutMode = store.get("g2_sub_layout", "below");
     if (!["below", "side", "split", "none"].includes(subLayoutMode)) subLayoutMode = "below";
@@ -2204,6 +2220,13 @@ ${contextText}`;
 
     function scrollStreamStep(st, fadeFlag) {
       const max = st.scrollHeight - st.clientHeight;
+      if (pcStable) {
+        // 안정 모드: 스크롤 애니메이션 없이 바로 최신 줄(아래)로 이동
+        st.scrollTop = max;
+        const fadeNow = max > 8;
+        if (fadeNow !== fadeFlag) st.classList.toggle("hud-top-fade", fadeNow);
+        return { more: false, needFade: fadeNow };
+      }
       const diff = max - st.scrollTop;
       let more = false;
       if (Math.abs(diff) <= 1) {
@@ -2225,19 +2248,30 @@ ${contextText}`;
       let again = false;
 
       if (hudShown !== hudTarget) {
-        if (!smoothReveal || !hudTarget.startsWith(hudShown)) {
-          hudShown = hudTarget;
+        const pcWait = pcStable ? PC_STABLE_INTERVAL_MS - (performance.now() - pcLastRender) : 0;
+        if (pcWait > 0) {
+          // 안정 모드: 잦은 갱신을 묶어서 간격이 지난 뒤 한 번에 반영
+          if (!pcStableTimer) {
+            pcStableTimer = setTimeout(() => { pcStableTimer = null; scheduleHud(); }, pcWait);
+          }
         } else {
-          const backlog = hudTarget.length - hudShown.length;
-          let end = hudShown.length + Math.max(1, Math.ceil(backlog * 0.35));
-          const c = hudTarget.charCodeAt(end - 1);
-          if (c >= 0xD800 && c <= 0xDBFF) end++;
-          hudShown = hudTarget.slice(0, end);
+          if (pcStable) {
+            hudShown = hudTarget;
+            pcLastRender = performance.now();
+          } else if (!smoothReveal || !hudTarget.startsWith(hudShown)) {
+            hudShown = hudTarget;
+          } else {
+            const backlog = hudTarget.length - hudShown.length;
+            let end = hudShown.length + Math.max(1, Math.ceil(backlog * 0.35));
+            const c = hudTarget.charCodeAt(end - 1);
+            if (c >= 0xD800 && c <= 0xDBFF) end++;
+            hudShown = hudTarget.slice(0, end);
+          }
+          hudTextNode.nodeValue = hudShown;
+          hudStackTopTextNode.nodeValue = hudShown;
+          hudScrollPending = true;
+          if (hudShown !== hudTarget) again = true;
         }
-        hudTextNode.nodeValue = hudShown;
-        hudStackTopTextNode.nodeValue = hudShown;
-        hudScrollPending = true;
-        if (hudShown !== hudTarget) again = true;
       }
 
       if (hudEls.text.style.opacity !== hudOpacity) hudEls.text.style.opacity = hudOpacity;
@@ -5654,6 +5688,15 @@ ${transcript}`;
       $("cursorToggle").onchange = () => {
         store.set("g2_cursor", $("cursorToggle").checked);
         renderHudActive();
+      };
+    }
+
+    if ($("pcStableToggle")) {
+      $("pcStableToggle").checked = pcStable;
+      $("pcStableToggle").onchange = () => {
+        pcStable = $("pcStableToggle").checked;
+        store.set("g2_pc_stable", pcStable ? "true" : "false");
+        scheduleHud();
       };
     }
 
