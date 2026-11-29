@@ -254,7 +254,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.19</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.20</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -2574,7 +2574,7 @@ ${contextText}`;
 
       // G2 안경 렌즈 디스플레이 동기화 (BLE 쓰로틀링 전송)
       // 안경에는 번역문만 표시 (번역 전 원문이 잠깐 보였다가 바뀌는 현상 방지)
-      const g2Active = (currentTranslated || "").trim();
+      const g2Active = g2BlockFromPair(currentTranslated, currentOriginal);
       if (!isReplyOverlayOpen && (g2Active || g2RecentLines.length)) pushTextToEvenG2(g2ComposeGlasses(g2Active), false);
 
       scheduleHud();
@@ -3235,7 +3235,8 @@ ${transcript}`;
       currentOriginal = tailOriginal;
       currentUtteranceStartTs = (tailTranslated || tailOriginal) ? nowTs : 0;
       if (commitTranslated) {
-        g2RecentLines.push(commitTranslated);
+        const g2Block = g2BlockFromPair(commitTranslated, commitOriginal);
+        if (g2Block) g2RecentLines.push(g2Block);
         if (g2RecentLines.length > 5) g2RecentLines.shift();
         pushTextToEvenG2(g2ComposeGlasses(""), true);
       }
@@ -4257,6 +4258,15 @@ ${transcript}`;
       });
       const body = blocks.join("\n\u200B\n") || "예상 답변 없음";
       pushTextToEvenG2("[예상 답변]\n" + body, true, true);
+    }
+
+    // 안경용 한 덩어리 텍스트: PC 화면과 같은 규칙(resolveDisplayPair)으로 원문/번역을 함께 구성
+    function g2BlockFromPair(translated, original) {
+      const t = (translated || "").trim();
+      const o = (original || "").trim();
+      if (!t) return "";
+      const pair = resolveDisplayPair(t, o, resolveActiveTargetLang(), showDualSub);
+      return [pair.main, pair.sub].filter(Boolean).join("\n");
     }
 
     function g2ComposeGlasses(active) {
