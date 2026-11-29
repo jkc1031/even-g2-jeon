@@ -254,7 +254,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.17</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.19</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -4481,7 +4481,7 @@ ${transcript}`;
     function showSummaryOverlay(text) {
       const ov = $("summaryOverlay");
       if (!ov) return;
-      $("summaryOverlayBody").textContent = text;
+      $("summaryOverlayBody").textContent = String(text || "").replace(/\*\*/g, "");
       ov.classList.remove("hidden");
       ov.classList.add("flex");
     }
@@ -4526,8 +4526,9 @@ ${transcript}`;
       const sess = getSessionById(sessionId);
       if (!sess || !sess.records || sess.records.length === 0) return;
       const onGlasses = Boolean(evenBridge);
+      // PC 화면: 항상 팝업(스크롤 가능)으로 표시
+      showSummaryOverlay("AI 요약 생성 중...");
       if (onGlasses) pushTextToEvenG2("AI 요약 생성 중...", true, true);
-      else showSummaryOverlay("AI 요약 생성 중...");
       await summarizeSessionById(sessionId);
       if (token !== summaryToken) return; // 그 사이 새 대화가 시작됐으면 표시하지 않음
       const done = getSessionById(sessionId);
@@ -4535,12 +4536,9 @@ ${transcript}`;
         hideSummaryOverlay();
         return;
       }
-      if (onGlasses) {
-        hideSummaryOverlay();
-        showSummaryOnG2(done.summary);
-      } else {
-        showSummaryOverlay(done.summary);
-      }
+      // PC 화면과 안경 화면 둘 다 표시 (안경 쪽은 한 줄씩 자동 스크롤)
+      showSummaryOverlay(done.summary);
+      if (onGlasses) showSummaryOnG2(done.summary);
     }
 
     async function startCapture() {
@@ -5833,9 +5831,13 @@ ${transcript}`;
         store.set("g2_auto_summary_v1", $("autoSummaryToggle").checked);
       };
     }
-    if ($("summaryOverlayClose")) {
-      $("summaryOverlayClose").onclick = hideSummaryOverlay;
-    }
+    // 닫기 버튼은 스크립트 실행 시점에 아직 HTML에 없을 수 있어 문서 단위 위임으로 처리
+    document.addEventListener("click", (e) => {
+      const t = e.target;
+      if (!t || !t.closest) return;
+      if (t.closest("#summaryOverlayClose")) hideSummaryOverlay();
+      else if (t.id === "summaryOverlay") hideSummaryOverlay(); // 바깥 영역 클릭 시 닫기
+    });
     if ($("autoExportToggle")) {
       $("autoExportToggle").onchange = () => {
         store.set("g2_auto_export_v2", $("autoExportToggle").checked);
@@ -5939,7 +5941,7 @@ ${transcript}`;
         <h3 class="text-sm font-semibold text-emerald-300">✦ 대화 AI 요약</h3>
         <button id="summaryOverlayClose" type="button" class="text-slate-400 hover:text-slate-100 text-lg leading-none">✕</button>
       </div>
-      <div id="summaryOverlayBody" class="p-4 overflow-y-auto text-xs text-slate-200 leading-relaxed whitespace-pre-wrap"></div>
+      <div id="summaryOverlayBody" style="max-height:60vh;overflow-y:auto;white-space:pre-wrap" class="p-4 min-h-0 flex-1 overflow-y-auto text-xs text-slate-200 leading-relaxed whitespace-pre-wrap"></div>
     </div>
   </div>
 </body>
