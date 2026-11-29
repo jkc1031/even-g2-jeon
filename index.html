@@ -254,7 +254,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.14</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.17</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -883,6 +883,16 @@
                 </label>
               </div>
             </div>
+              <div class="flex items-center justify-between pt-1 border-t border-slate-800/70">
+                <div>
+                  <p class="text-xs text-slate-200">요약 보기</p>
+                  <p class="text-[11px] text-slate-500">완전 멈춤 시 이번 대화 전체를 AI 요약해서 바로 보여줌</p>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer">
+                  <input id="autoSummaryToggle" type="checkbox" class="sr-only peer" />
+                  <div class="w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500/40 border border-slate-600 peer-checked:border-emerald-400 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-200 peer-checked:after:translate-x-5 after:rounded-full after:h-4 after:w-4 after:transition-all"></div>
+                </label>
+              </div>
           </div>
 
           <!-- 탭 2: 전사 기록 (이븐 mic / PC mic 스마트폰 로컬 아카이브) -->
@@ -1136,6 +1146,8 @@
     let fullHistory = [];
     let historySessions = [];
     let activeSessionId = null;
+    let summaryToken = 0;
+    let summaryPageTimer = null;
     let expandedSessionIds = new Set();
     const sessionViewModes = new Map(); // sess.id -> 'all' | 'orig' | 'trans'
 
@@ -4435,6 +4447,7 @@ ${transcript}`;
       currentSessionRecords = [];
       sessionStartedAt = new Date();
       activeSessionId = null;
+      resetScreenForNewSession();
       resetStats();
       updateMainButton(true, false);
       setConnectionStatus("Gemini Live 연결 중...", "connecting");
@@ -4447,6 +4460,87 @@ ${transcript}`;
       if (!evenBridge || !evenAudioActive) return;
       evenAudioActive = false;
       try { await evenBridge.audioControl(false); } catch (e) { console.warn("audioControl(false) 실패:", e); }
+    }
+
+    // 대화 시작 시 화면을 깨끗하게 비움 (저장된 기록은 유지)
+    function resetScreenForNewSession() {
+      summaryToken++;
+      if (summaryPageTimer) { clearTimeout(summaryPageTimer); summaryPageTimer = null; }
+      hideSummaryOverlay();
+      hudLines = [];
+      currentTranslated = "";
+      currentOriginal = "";
+      stableBuffer = "";
+      lastInterimSent = "";
+      hudTarget = "";
+      hudShown = "";
+      hudTextNode.nodeValue = "";
+      hudStackTopTextNode.nodeValue = "";
+    }
+
+    function showSummaryOverlay(text) {
+      const ov = $("summaryOverlay");
+      if (!ov) return;
+      $("summaryOverlayBody").textContent = text;
+      ov.classList.remove("hidden");
+      ov.classList.add("flex");
+    }
+
+    function hideSummaryOverlay() {
+      const ov = $("summaryOverlay");
+      if (!ov) return;
+      ov.classList.add("hidden");
+      ov.classList.remove("flex");
+    }
+
+    // G2 안경 화면용 요약 줄바꿈 (줄당 약 30자 — 화면 폭 고려)
+    function wrapSummaryLines(text) {
+      return String(text || "").replace(/\r\n/g, "\n").split("\n")
+        .map((l) => l.trim()).filter(Boolean)
+        .flatMap((l) => l.match(/.{1,30}/gu) || []);
+    }
+
+    // 요약을 안경 화면에 띄우고 한 줄씩 자동 스크롤 (5줄 창 + 진행률)
+    function showSummaryOnG2(text) {
+      const lines = wrapSummaryLines(text);
+      if (lines.length === 0) return;
+      const WINDOW = 5;
+      const STEP_MS = 1500;
+      const maxOff = Math.max(0, lines.length - WINDOW);
+      let off = 0;
+      const frame = () => {
+        const shown = lines.slice(off, off + WINDOW);
+        const pct = Math.round(((off + shown.length) / lines.length) * 100);
+        pushTextToEvenG2(`${shown.join("\n")}\n[요약 ${pct}%]`, true, true);
+        if (off < maxOff) {
+          summaryPageTimer = setTimeout(() => { off++; frame(); }, STEP_MS);
+        } else {
+          summaryPageTimer = null; // 끝까지 스크롤 후 마지막 화면 유지
+        }
+      };
+      frame();
+    }
+
+    async function autoSummarizeAndShow(sessionId) {
+      const token = ++summaryToken;
+      const sess = getSessionById(sessionId);
+      if (!sess || !sess.records || sess.records.length === 0) return;
+      const onGlasses = Boolean(evenBridge);
+      if (onGlasses) pushTextToEvenG2("AI 요약 생성 중...", true, true);
+      else showSummaryOverlay("AI 요약 생성 중...");
+      await summarizeSessionById(sessionId);
+      if (token !== summaryToken) return; // 그 사이 새 대화가 시작됐으면 표시하지 않음
+      const done = getSessionById(sessionId);
+      if (!done || !done.summary) {
+        hideSummaryOverlay();
+        return;
+      }
+      if (onGlasses) {
+        hideSummaryOverlay();
+        showSummaryOnG2(done.summary);
+      } else {
+        showSummaryOverlay(done.summary);
+      }
     }
 
     async function startCapture() {
@@ -4548,6 +4642,7 @@ ${transcript}`;
       currentSessionRecords = [];
       sessionStartedAt = new Date();
       activeSessionId = null;
+      resetScreenForNewSession();
       resetStats();
       updateMainButton(true, false);
       setConnectionStatus("Gemini Live 연결 중...", "connecting");
@@ -4684,6 +4779,7 @@ ${transcript}`;
 
     function stopCapture(keepHudMsg = false) {
       const wasRunning = isRunning;
+      const finishedSessionId = activeSessionId;
       try { closeReplyOverlay(); } catch (e) {}
       isUserStopping = true;
       isHotReloading = false;
@@ -4744,6 +4840,9 @@ ${transcript}`;
 
       if (wasRunning && $("autoExportToggle") && $("autoExportToggle").checked && currentSessionRecords.length > 0) {
         try { exportSessionTxt(true); } catch (e) {}
+      }
+      if (wasRunning && finishedSessionId && $("autoSummaryToggle") && $("autoSummaryToggle").checked) {
+        autoSummarizeAndShow(finishedSessionId);
       }
       activeSessionId = null;
     }
@@ -5304,6 +5403,9 @@ ${transcript}`;
       $("dualSubToggle").checked = showDualSub;
       if ($("cursorToggle")) $("cursorToggle").checked = store.get("g2_cursor", "true") === "true";
       $("smoothToggle").checked = smoothReveal;
+      if ($("autoSummaryToggle")) {
+        $("autoSummaryToggle").checked = store.get("g2_auto_summary_v1", "false") === "true";
+      }
       if ($("autoExportToggle")) {
         $("autoExportToggle").checked = store.get("g2_auto_export_v2", "false") === "true";
       }
@@ -5726,6 +5828,14 @@ ${transcript}`;
       };
     }
 
+    if ($("autoSummaryToggle")) {
+      $("autoSummaryToggle").onchange = () => {
+        store.set("g2_auto_summary_v1", $("autoSummaryToggle").checked);
+      };
+    }
+    if ($("summaryOverlayClose")) {
+      $("summaryOverlayClose").onclick = hideSummaryOverlay;
+    }
     if ($("autoExportToggle")) {
       $("autoExportToggle").onchange = () => {
         store.set("g2_auto_export_v2", $("autoExportToggle").checked);
@@ -5823,5 +5933,14 @@ ${transcript}`;
     };
   </script>
 
+  <div id="summaryOverlay" class="hidden fixed inset-0 z-50 items-center justify-center bg-slate-950/80 p-4">
+    <div class="w-full max-w-md max-h-[80vh] flex flex-col bg-[#0e1118] border border-emerald-500/40 rounded-2xl shadow-2xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+        <h3 class="text-sm font-semibold text-emerald-300">✦ 대화 AI 요약</h3>
+        <button id="summaryOverlayClose" type="button" class="text-slate-400 hover:text-slate-100 text-lg leading-none">✕</button>
+      </div>
+      <div id="summaryOverlayBody" class="p-4 overflow-y-auto text-xs text-slate-200 leading-relaxed whitespace-pre-wrap"></div>
+    </div>
+  </div>
 </body>
 </html>
