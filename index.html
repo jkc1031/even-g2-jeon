@@ -135,6 +135,12 @@
       align-items: start;
     }
 
+    /* 긴 영단어가 분할 칸을 밀어내지 않도록 줄바꿈 허용 */
+    .hud-side-grid > div {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
     .hud-side-divider {
       width: 1px;
       height: 100%;
@@ -254,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.21</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.22</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -2384,10 +2390,7 @@ ${contextText}`;
       mainDiv.style.fontSize = fs + "px";
       mainDiv.className = "font-medium leading-normal tracking-tight break-keep";
       if (isBidi) {
-        const badge = document.createElement("span");
-        badge.className = "hud-mono text-[0.58em] px-1 py-0.5 mr-1.5 rounded border border-emerald-400/40 align-middle opacity-80";
-        badge.textContent = detectLangTag(pair.main);
-        mainDiv.appendChild(badge);
+        // 문장 앞 KR/EN 식별 태그 제거 (분할 레이아웃 깨짐 방지)
         mainDiv.appendChild(document.createTextNode(pair.main));
       } else {
         mainDiv.textContent = pair.main;
@@ -3085,11 +3088,7 @@ ${transcript}`;
               meta.className = "flex items-center justify-between text-[10px] hud-mono text-slate-500";
               const timeSpan = document.createElement("span");
               timeSpan.textContent = item.time || "";
-              const tagSpan = document.createElement("span");
-              tagSpan.className = "text-emerald-400/80";
-              tagSpan.textContent = item.langTag || "";
               meta.appendChild(timeSpan);
-              meta.appendChild(tagSpan);
 
               row.appendChild(meta);
 
@@ -4506,7 +4505,12 @@ ${transcript}`;
     function showSummaryOverlay(text) {
       const ov = $("summaryOverlay");
       if (!ov) return;
-      $("summaryOverlayBody").textContent = String(text || "").replace(/\*\*/g, "");
+      const body = $("summaryOverlayBody");
+      const prevTop = body.scrollTop;
+      const wasOpen = !ov.classList.contains("hidden");
+      body.textContent = String(text || "").replace(/\*\*/g, "");
+      // 내용 갱신 시 스크롤 위치 유지 (처음 열 때는 맨 위)
+      body.scrollTop = wasOpen ? prevTop : 0;
       ov.classList.remove("hidden");
       ov.classList.add("flex");
     }
@@ -6007,7 +6011,7 @@ ${transcript}`;
         <h3 class="text-sm font-semibold text-emerald-300">✦ 대화 AI 요약</h3>
         <button id="summaryOverlayClose" type="button" class="text-slate-400 hover:text-slate-100 text-lg leading-none">✕</button>
       </div>
-      <div id="summaryOverlayBody" style="max-height:60vh;overflow-y:auto;white-space:pre-wrap" class="p-4 min-h-0 flex-1 overflow-y-auto text-xs text-slate-200 leading-relaxed whitespace-pre-wrap"></div>
+      <div id="summaryOverlayBody" style="max-height:280px;overflow-y:auto;white-space:pre-wrap" class="p-4 text-xs text-slate-200 leading-relaxed whitespace-pre-wrap"></div>
     </div>
   </div>
 </body>
