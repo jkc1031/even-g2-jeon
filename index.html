@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.22</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.23</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1154,8 +1154,7 @@
     let activeSessionId = null;
     let summaryToken = 0;
     let summaryPageTimer = null;
-    const SUMMARY_WINDOW_LINES = 5;   // 안경 요약 화면 한 번에 보이는 줄 수
-    const SUMMARY_STEP_MS = 1500;     // 자동 스크롤 한 줄 간격
+    const SUMMARY_WINDOW_LINES = 5;   // 안경 요약 화면 한 번에 보이는 줄 수 (R1 스와이프 시 1줄씩 이동)
     let summaryLines = [];            // 요약 전체 줄 배열 (안경용)
     let summaryCursor = 0;            // 현재 창의 시작 줄 번호
     let summaryMode = false;          // 안경 요약 모드 활성 여부
@@ -4425,7 +4424,7 @@ ${transcript}`;
         await evenBridge.audioControl(true, sdk.AudioInputSource.Glasses);
         evenAudioActive = true;
         if (!evenEventBound) evenBridge.onEvenHubEvent((ev) => {
-          // 요약 모드: 안경 스와이프(textEvent 스크롤)로 5줄 창 이동
+          // 요약 모드: 안경 스와이프(textEvent 스크롤)로 1줄씩 이동
           if (summaryMode && ev && ev.textEvent) {
             summaryManualMove(summaryScrollDirection(ev.textEvent.eventType));
             return;
@@ -4529,13 +4528,12 @@ ${transcript}`;
         .flatMap((l) => l.match(/.{1,30}/gu) || []);
     }
 
-    // 요약 상태(summaryLines, summaryCursor)를 현재 창으로 안경 화면에 그림
+    // 요약 상태(summaryLines, summaryCursor)를 현재 창으로 안경 화면에 그림 (진행률 표시 없음)
     function renderSummaryWindowOnG2() {
       const total = summaryLines.length;
       if (total === 0) return;
       const shown = summaryLines.slice(summaryCursor, summaryCursor + SUMMARY_WINDOW_LINES);
-      const pct = Math.round(((summaryCursor + shown.length) / total) * 100);
-      pushTextToEvenG2(`${shown.join("\n")}\n[요약 ${pct}%]`, true, true);
+      pushTextToEvenG2(shown.join("\n"), true, true);
     }
 
     // 스와이프 방향 판별: 쓸어내리기(SCROLL_BOTTOM) = 다음 / 쓸어올리기(SCROLL_TOP) = 이전
@@ -4547,18 +4545,13 @@ ${transcript}`;
       return 0;
     }
 
-    // 수동 이동: 5줄 창 단위로 이동하고 자동 스크롤은 멈춤 (끝 범위를 넘지 않음)
+    // 수동 이동: 1줄 단위 스크롤 (끝 범위를 넘지 않음)
     function summaryManualMove(direction) {
       if (!summaryMode || summaryLines.length === 0 || direction === 0) return;
       if (summaryPageTimer) { clearTimeout(summaryPageTimer); summaryPageTimer = null; }
       const maxStart = Math.max(0, summaryLines.length - SUMMARY_WINDOW_LINES);
-      // 마지막 창에서 쓸어내리기 = 처음부터 자동 스크롤 재개
-      if (direction === 1 && summaryCursor >= maxStart) {
-        summaryCursor = 0;
-        summaryAutoPlay();
-        return;
-      }
-      const next = summaryCursor + direction * SUMMARY_WINDOW_LINES;
+      // 경계에서 멈춤: 맨 아래에서 더 내려도, 맨 위에서 더 올려도 위치 유지
+      const next = summaryCursor + direction; // 1줄씩 이동
       summaryCursor = Math.min(maxStart, Math.max(0, next));
       renderSummaryWindowOnG2();
     }
@@ -4576,19 +4569,10 @@ ${transcript}`;
       summaryAutoPlay();
     }
 
-    // 자동 스크롤: 현재 커서부터 마지막 창까지 1줄씩 진행 (끝나면 마지막 화면 유지)
+    // 스크롤 방식: 자동 재생 없이 현재 위치 창만 표시 (R1 스와이프로 이동)
     function summaryAutoPlay() {
       if (summaryPageTimer) { clearTimeout(summaryPageTimer); summaryPageTimer = null; }
-      const maxOff = Math.max(0, summaryLines.length - SUMMARY_WINDOW_LINES);
-      const frame = () => {
-        renderSummaryWindowOnG2();
-        if (summaryCursor < maxOff) {
-          summaryPageTimer = setTimeout(() => { summaryCursor++; frame(); }, SUMMARY_STEP_MS);
-        } else {
-          summaryPageTimer = null;
-        }
-      };
-      frame();
+      renderSummaryWindowOnG2();
     }
 
     async function autoSummarizeAndShow(sessionId) {
