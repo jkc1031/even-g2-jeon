@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.23</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.25</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1154,7 +1154,7 @@
     let activeSessionId = null;
     let summaryToken = 0;
     let summaryPageTimer = null;
-    const SUMMARY_WINDOW_LINES = 5;   // 안경 요약 화면 한 번에 보이는 줄 수 (R1 스와이프 시 1줄씩 이동)
+    const SUMMARY_WINDOW_LINES = 8;   // 안경 요약 화면 한 번에 보이는 줄 수 (R1 스와이프 시 1줄씩 이동, 처음~끝 전체 열람)
     let summaryLines = [];            // 요약 전체 줄 배열 (안경용)
     let summaryCursor = 0;            // 현재 창의 시작 줄 번호
     let summaryMode = false;          // 안경 요약 모드 활성 여부
@@ -4522,18 +4522,31 @@ ${transcript}`;
     }
 
     // G2 안경 화면용 요약 줄바꿈 (줄당 약 30자 — 화면 폭 고려)
+    const SUMMARY_TEXT_WIDTH = 30;
+    const SUMMARY_START_DELAY_MS = 2000; // 요약 표시 후 자동 스크롤 시작까지 대기
+    const SUMMARY_SCROLL_MS = 2500;      // 자동 스크롤 한 줄 간격
     function wrapSummaryLines(text) {
       return String(text || "").replace(/\r\n/g, "\n").split("\n")
         .map((l) => l.trim()).filter(Boolean)
-        .flatMap((l) => l.match(/.{1,30}/gu) || []);
+        .flatMap((l) => l.match(new RegExp(`.{1,${SUMMARY_TEXT_WIDTH}}`, "gu")) || []);
     }
 
-    // 요약 상태(summaryLines, summaryCursor)를 현재 창으로 안경 화면에 그림 (진행률 표시 없음)
+    // 안경 화면에 현재 창을 그림 (우측 스크롤바: # = 현재 위치, | = 나머지)
     function renderSummaryWindowOnG2() {
       const total = summaryLines.length;
       if (total === 0) return;
-      const shown = summaryLines.slice(summaryCursor, summaryCursor + SUMMARY_WINDOW_LINES);
-      pushTextToEvenG2(shown.join("\n"), true, true);
+      const W = SUMMARY_WINDOW_LINES;
+      const shown = summaryLines.slice(summaryCursor, summaryCursor + W);
+      const hasBar = total > W;
+      const maxStart = Math.max(0, total - W);
+      const thumb = hasBar ? Math.min(W, Math.max(1, Math.round((W * W) / total))) : 0;
+      const thumbTop = maxStart === 0 ? 0 : Math.round((summaryCursor / maxStart) * (W - thumb));
+      const rows = shown.map((line, i) => {
+        if (!hasBar) return line;
+        const bar = (i >= thumbTop && i < thumbTop + thumb) ? "#" : "|";
+        return line.padEnd(SUMMARY_TEXT_WIDTH, " ") + " " + bar;
+      });
+      pushTextToEvenG2(rows.join("\n"), true, true);
     }
 
     // 스와이프 방향 판별: 쓸어내리기(SCROLL_BOTTOM) = 다음 / 쓸어올리기(SCROLL_TOP) = 이전
@@ -4545,18 +4558,16 @@ ${transcript}`;
       return 0;
     }
 
-    // 수동 이동: 1줄 단위 스크롤 (끝 범위를 넘지 않음)
+    // 수동 이동(스와이프): 자동 스크롤을 멈추고 1줄 이동 (끝 범위를 넘지 않음)
     function summaryManualMove(direction) {
       if (!summaryMode || summaryLines.length === 0 || direction === 0) return;
       if (summaryPageTimer) { clearTimeout(summaryPageTimer); summaryPageTimer = null; }
       const maxStart = Math.max(0, summaryLines.length - SUMMARY_WINDOW_LINES);
-      // 경계에서 멈춤: 맨 아래에서 더 내려도, 맨 위에서 더 올려도 위치 유지
-      const next = summaryCursor + direction; // 1줄씩 이동
-      summaryCursor = Math.min(maxStart, Math.max(0, next));
+      summaryCursor = Math.min(maxStart, Math.max(0, summaryCursor + direction));
       renderSummaryWindowOnG2();
     }
 
-    // 요약을 안경 화면에 띄우고 한 줄씩 자동 스크롤 (5줄 창 + 진행률)
+    // 요약을 안경 화면에 띄우고 처음부터 끝까지 자동으로 한 줄씩 스크롤
     function showSummaryOnG2(text) {
       const lines = wrapSummaryLines(text);
       if (lines.length === 0) return;
@@ -4569,10 +4580,20 @@ ${transcript}`;
       summaryAutoPlay();
     }
 
-    // 스크롤 방식: 자동 재생 없이 현재 위치 창만 표시 (R1 스와이프로 이동)
+    // 자동 스크롤: 처음 2초 대기 후 한 줄씩 내려가고, 맨 아래에서 멈춤 (맨 위로 돌아가지 않음)
     function summaryAutoPlay() {
       if (summaryPageTimer) { clearTimeout(summaryPageTimer); summaryPageTimer = null; }
       renderSummaryWindowOnG2();
+      const maxStart = Math.max(0, summaryLines.length - SUMMARY_WINDOW_LINES);
+      if (maxStart === 0) return;
+      const step = () => {
+        summaryPageTimer = null;
+        if (!summaryMode || summaryCursor >= maxStart) return;
+        summaryCursor++;
+        renderSummaryWindowOnG2();
+        if (summaryCursor < maxStart) summaryPageTimer = setTimeout(step, SUMMARY_SCROLL_MS);
+      };
+      summaryPageTimer = setTimeout(step, SUMMARY_START_DELAY_MS);
     }
 
     async function autoSummarizeAndShow(sessionId) {
