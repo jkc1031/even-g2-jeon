@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.25</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.26</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -4531,22 +4531,11 @@ ${transcript}`;
         .flatMap((l) => l.match(new RegExp(`.{1,${SUMMARY_TEXT_WIDTH}}`, "gu")) || []);
     }
 
-    // 안경 화면에 현재 창을 그림 (우측 스크롤바: # = 현재 위치, | = 나머지)
+    // 안경 화면에 현재 창을 그림 (스크롤바 기호 없이 텍스트만 표시)
     function renderSummaryWindowOnG2() {
-      const total = summaryLines.length;
-      if (total === 0) return;
-      const W = SUMMARY_WINDOW_LINES;
-      const shown = summaryLines.slice(summaryCursor, summaryCursor + W);
-      const hasBar = total > W;
-      const maxStart = Math.max(0, total - W);
-      const thumb = hasBar ? Math.min(W, Math.max(1, Math.round((W * W) / total))) : 0;
-      const thumbTop = maxStart === 0 ? 0 : Math.round((summaryCursor / maxStart) * (W - thumb));
-      const rows = shown.map((line, i) => {
-        if (!hasBar) return line;
-        const bar = (i >= thumbTop && i < thumbTop + thumb) ? "#" : "|";
-        return line.padEnd(SUMMARY_TEXT_WIDTH, " ") + " " + bar;
-      });
-      pushTextToEvenG2(rows.join("\n"), true, true);
+      if (summaryLines.length === 0) return;
+      const shown = summaryLines.slice(summaryCursor, summaryCursor + SUMMARY_WINDOW_LINES);
+      pushTextToEvenG2(shown.join("\n"), true, true);
     }
 
     // 스와이프 방향 판별: 쓸어내리기(SCROLL_BOTTOM) = 다음 / 쓸어올리기(SCROLL_TOP) = 이전
