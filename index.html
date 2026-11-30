@@ -254,7 +254,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.20</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.21</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1148,6 +1148,11 @@
     let activeSessionId = null;
     let summaryToken = 0;
     let summaryPageTimer = null;
+    const SUMMARY_WINDOW_LINES = 5;   // 안경 요약 화면 한 번에 보이는 줄 수
+    const SUMMARY_STEP_MS = 1500;     // 자동 스크롤 한 줄 간격
+    let summaryLines = [];            // 요약 전체 줄 배열 (안경용)
+    let summaryCursor = 0;            // 현재 창의 시작 줄 번호
+    let summaryMode = false;          // 안경 요약 모드 활성 여부
     let expandedSessionIds = new Set();
     const sessionViewModes = new Map(); // sess.id -> 'all' | 'orig' | 'trans'
 
@@ -4276,6 +4281,8 @@ ${transcript}`;
 
     async function pushTextToEvenG2(text, force = false, raw = false) {
       if (!evenBridge) return;
+      // 요약 모드 중에는 자막 출력을 막음 (요약 화면은 raw 출력으로만 갱신)
+      if (summaryMode && !raw) return;
       const formatted = raw ? String(text || "") : formatForEvenG2(text);
       if (formatted === evenG2LastSentText && !force) return;
 
@@ -4419,6 +4426,11 @@ ${transcript}`;
         await evenBridge.audioControl(true, sdk.AudioInputSource.Glasses);
         evenAudioActive = true;
         if (!evenEventBound) evenBridge.onEvenHubEvent((ev) => {
+          // 요약 모드: 안경 스와이프(textEvent 스크롤)로 5줄 창 이동
+          if (summaryMode && ev && ev.textEvent) {
+            summaryManualMove(summaryScrollDirection(ev.textEvent.eventType));
+            return;
+          }
           const pcm = ev && ev.audioEvent && ev.audioEvent.audioPcm;
           if (!pcm || !isRunning || isPaused) return;
           // PCM 16kHz 16bit mono signed little-endian -> Int16Array
@@ -4476,6 +4488,9 @@ ${transcript}`;
     function resetScreenForNewSession() {
       summaryToken++;
       if (summaryPageTimer) { clearTimeout(summaryPageTimer); summaryPageTimer = null; }
+      summaryMode = false;
+      summaryLines = [];
+      summaryCursor = 0;
       hideSummaryOverlay();
       hudLines = [];
       currentTranslated = "";
@@ -4510,22 +4525,63 @@ ${transcript}`;
         .flatMap((l) => l.match(/.{1,30}/gu) || []);
     }
 
+    // 요약 상태(summaryLines, summaryCursor)를 현재 창으로 안경 화면에 그림
+    function renderSummaryWindowOnG2() {
+      const total = summaryLines.length;
+      if (total === 0) return;
+      const shown = summaryLines.slice(summaryCursor, summaryCursor + SUMMARY_WINDOW_LINES);
+      const pct = Math.round(((summaryCursor + shown.length) / total) * 100);
+      pushTextToEvenG2(`${shown.join("\n")}\n[요약 ${pct}%]`, true, true);
+    }
+
+    // 스와이프 방향 판별: 쓸어내리기(SCROLL_BOTTOM) = 다음 / 쓸어올리기(SCROLL_TOP) = 이전
+    function summaryScrollDirection(eventType) {
+      if (eventType === undefined || eventType === null) return 0;
+      const L = (window.EvenSDK && window.EvenSDK.OsEventTypeList) || {};
+      if (eventType === L.SCROLL_BOTTOM_EVENT || eventType === 2 || eventType === "SCROLL_BOTTOM_EVENT") return 1;
+      if (eventType === L.SCROLL_TOP_EVENT || eventType === 1 || eventType === "SCROLL_TOP_EVENT") return -1;
+      return 0;
+    }
+
+    // 수동 이동: 5줄 창 단위로 이동하고 자동 스크롤은 멈춤 (끝 범위를 넘지 않음)
+    function summaryManualMove(direction) {
+      if (!summaryMode || summaryLines.length === 0 || direction === 0) return;
+      if (summaryPageTimer) { clearTimeout(summaryPageTimer); summaryPageTimer = null; }
+      const maxStart = Math.max(0, summaryLines.length - SUMMARY_WINDOW_LINES);
+      // 마지막 창에서 쓸어내리기 = 처음부터 자동 스크롤 재개
+      if (direction === 1 && summaryCursor >= maxStart) {
+        summaryCursor = 0;
+        summaryAutoPlay();
+        return;
+      }
+      const next = summaryCursor + direction * SUMMARY_WINDOW_LINES;
+      summaryCursor = Math.min(maxStart, Math.max(0, next));
+      renderSummaryWindowOnG2();
+    }
+
     // 요약을 안경 화면에 띄우고 한 줄씩 자동 스크롤 (5줄 창 + 진행률)
     function showSummaryOnG2(text) {
       const lines = wrapSummaryLines(text);
       if (lines.length === 0) return;
-      const WINDOW = 5;
-      const STEP_MS = 1500;
-      const maxOff = Math.max(0, lines.length - WINDOW);
-      let off = 0;
+      if (summaryPageTimer) { clearTimeout(summaryPageTimer); summaryPageTimer = null; }
+      if (evenG2ThrottleTimer) { clearTimeout(evenG2ThrottleTimer); evenG2ThrottleTimer = null; }
+      evenG2PendingText = null;
+      summaryLines = lines;
+      summaryCursor = 0;
+      summaryMode = true;
+      summaryAutoPlay();
+    }
+
+    // 자동 스크롤: 현재 커서부터 마지막 창까지 1줄씩 진행 (끝나면 마지막 화면 유지)
+    function summaryAutoPlay() {
+      if (summaryPageTimer) { clearTimeout(summaryPageTimer); summaryPageTimer = null; }
+      const maxOff = Math.max(0, summaryLines.length - SUMMARY_WINDOW_LINES);
       const frame = () => {
-        const shown = lines.slice(off, off + WINDOW);
-        const pct = Math.round(((off + shown.length) / lines.length) * 100);
-        pushTextToEvenG2(`${shown.join("\n")}\n[요약 ${pct}%]`, true, true);
-        if (off < maxOff) {
-          summaryPageTimer = setTimeout(() => { off++; frame(); }, STEP_MS);
+        renderSummaryWindowOnG2();
+        if (summaryCursor < maxOff) {
+          summaryPageTimer = setTimeout(() => { summaryCursor++; frame(); }, SUMMARY_STEP_MS);
         } else {
-          summaryPageTimer = null; // 끝까지 스크롤 후 마지막 화면 유지
+          summaryPageTimer = null;
         }
       };
       frame();
