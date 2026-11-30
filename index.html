@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.26</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.27</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -2759,9 +2759,11 @@ ${contextText}`;
 
       const prompt = `다음은 실시간 통역으로 기록된 대화/영상 전사본입니다. 한국어로 간결하고 명확하게 요약해 주세요.
 
-형식:
-- 한 줄 핵심 요약
-- 주요 포인트 (불릿 3개 이내)
+형식 (반드시 이 줄바꿈 그대로 지키기, 굵은 글씨 ** 사용 금지):
+- 한 줄 핵심 요약:
+(내용 한 문장을 다음 줄에 씀)
+- 주요 포인트:
+(불릿 3개 이내, 한 줄에 하나씩)
 
 전사본:
 ${transcript}`;
@@ -4526,8 +4528,13 @@ ${transcript}`;
     const SUMMARY_START_DELAY_MS = 2000; // 요약 표시 후 자동 스크롤 시작까지 대기
     const SUMMARY_SCROLL_MS = 2500;      // 자동 스크롤 한 줄 간격
     function wrapSummaryLines(text) {
-      return String(text || "").replace(/\r\n/g, "\n").split("\n")
+      return String(text || "").replace(/\r\n/g, "\n").replace(/\*\*/g, "").split("\n")
         .map((l) => l.trim()).filter(Boolean)
+        // "라벨: 내용" 형태는 라벨 줄과 내용 줄을 나눠서 표시 (라벨 앞부분이 짧을 때만)
+        .flatMap((l) => {
+          const m = l.match(/^([^:：]{1,30}[:：])\s*(.+)$/);
+          return m ? [m[1].trim(), m[2].trim()] : [l];
+        })
         .flatMap((l) => l.match(new RegExp(`.{1,${SUMMARY_TEXT_WIDTH}}`, "gu")) || []);
     }
 
