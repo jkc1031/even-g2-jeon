@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.29</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.30</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -487,6 +487,15 @@
                 <span>이븐 mic</span>
               </button>
             </div>
+          </div>
+
+          <!-- 이븐 소리 자동 키우기 (ON/OFF) -->
+          <div class="mb-2 px-0.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-[11px] text-slate-200">이븐 소리 자동 키우기</div>
+              <div class="text-[10px] text-slate-500">켜면 작은 목소리는 키우고, 큰 소리는 찢어지지 않게 눌러줍니다.</div>
+            </div>
+            <button id="evenAgcToggle" type="button" class="shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-600 bg-slate-800 text-slate-300">OFF</button>
           </div>
 
           <!-- 이븐 mic 입력 게인 (사용자 조절) -->
@@ -4244,9 +4253,8 @@ ${transcript}`;
     }
 
     // 이븐 마이크 음질 처리: 저음 잡음 제거(고역통과) → 음량 자동 조절 → 작은 잡음 감쇠 → 찌그러짐 방지 리미터
-    // 음질 처리 on/off (기본 OFF: 직전 테스트에서 품질이 나빠져서 기존 방식으로 되돌림)
-    let EVEN_DSP_ENABLED = false;
-    window.setEvenDsp = (on) => { EVEN_DSP_ENABLED = !!on; console.log("이븐 음질 처리:", EVEN_DSP_ENABLED ? "ON" : "OFF"); };
+    // 음질 처리 on/off는 화면의 "이븐 소리 자동 키우기" 토글(evenAgcOn)과 연결됨
+    window.setEvenDsp = (on) => setEvenAgc(on, false);
     const evenDsp = { px: 0, py: 0, gain: 1 };
     function evenDspReset() { evenDsp.px = 0; evenDsp.py = 0; evenDsp.gain = 1; }
     function evenDspProcess(raw) {
@@ -4266,7 +4274,7 @@ ${transcript}`;
       const want = rmsN > 0.004 ? Math.min(maxGain, Math.max(1, 0.12 / rmsN)) : 1;
       evenDsp.gain += (want - evenDsp.gain) * 0.25;
       // 아주 작은 소리(잡음 구간)는 줄이되 끄지는 않음
-      const atten = rmsN < 0.006 ? 0.35 : 1;
+      const atten = rmsN < 0.004 ? 0.6 : 1;
       const out = new Int16Array(n);
       let outSq = 0;
       for (let i = 0; i < n; i++) {
@@ -4481,7 +4489,7 @@ ${transcript}`;
           const dv = new DataView(u8.buffer, u8.byteOffset, n * 2);
           const raw = new Int16Array(n);
           for (let i = 0; i < n; i++) raw[i] = dv.getInt16(i * 2, true);
-          if (EVEN_DSP_ENABLED) {
+          if (evenAgcOn) {
             const dsp = evenDspProcess(raw);
             handleAudioChunk(dsp.rms, dsp.pcm);
           } else {
@@ -5195,6 +5203,25 @@ ${transcript}`;
       const lb = $("evenGainLabel");
       if (lb) lb.textContent = "x" + evenMicGain.toFixed(1);
     }
+    // 이븐 소리 자동 키우기 토글: ON이면 입력 게인 x4, OFF이면 x6으로 자동 설정
+    let evenAgcOn = store.get("g2_even_agc_v1", "0") === "1";
+    function setEvenAgc(on, autoGain = true) {
+      evenAgcOn = !!on;
+      store.set("g2_even_agc_v1", evenAgcOn ? "1" : "0");
+      const b = $("evenAgcToggle");
+      if (b) {
+        b.textContent = evenAgcOn ? "ON" : "OFF";
+        b.className = "shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold border " +
+          (evenAgcOn ? "border-emerald-400 bg-emerald-500/20 text-emerald-300" : "border-slate-600 bg-slate-800 text-slate-300");
+      }
+      if (autoGain) setEvenMicGain(evenAgcOn ? 4 : 6);
+    }
+    function initEvenAgcUI() {
+      const b = $("evenAgcToggle");
+      if (!b) return;
+      setEvenAgc(evenAgcOn, false);
+      b.onclick = () => setEvenAgc(!evenAgcOn, true);
+    }
     function initEvenGainUI() {
       const r = $("evenGainRange");
       if (!r) return;
@@ -5651,6 +5678,7 @@ ${transcript}`;
     if ($("btnMicPc")) $("btnMicPc").onclick = () => switchMicSource("pc", false);
     if ($("btnMicEven")) $("btnMicEven").onclick = () => switchMicSource("even", true);
     initEvenGainUI();
+    initEvenAgcUI();
     if ($("btnHistMicEven")) {
       $("btnHistMicEven").onclick = () => {
         histActiveSource = "even";
