@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.33</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.34</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -5278,7 +5278,7 @@ ${transcript}`;
         b.className = "shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold border " +
           (evenAgcOn ? "border-emerald-400 bg-emerald-500/20 text-emerald-300" : "border-slate-600 bg-slate-800 text-slate-300");
       }
-      if (autoGain) setEvenMicGain(evenAgcOn ? 4 : 6);
+      if (autoGain) setEvenMicGain(evenAgcOn ? 1.0 : 6);
     }
     function initEvenAgcUI() {
       const b = $("evenAgcToggle");
