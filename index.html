@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.35</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.37</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -2240,12 +2240,16 @@ ${contextText}`;
         }
       }
 
-      // 1·2번 자막 크기: 이븐 mic 선택 시 잠금, 그 외에는 분할 설정과 무관하게 항상 활성
-      if ($("fontSizeRange")) $("fontSizeRange").disabled = evenOn;
-      setEvenLocked($("fontSizeRange") && $("fontSizeRange").parentElement, evenOn);
-      if ($("subFontSizeRange")) $("subFontSizeRange").disabled = evenOn;
-      setEvenLocked($("subFontSizeWrap"), evenOn);
-      if ($("subFontSizeVal")) $("subFontSizeVal").textContent = `${getSubFontSize()}px`;
+      // 1번 자막 크기는 항상 동작 / 2번 자막 크기는 단일 표시(분할없음 + 보조 OFF)일 때 비활성화
+      if ($("fontSizeRange")) $("fontSizeRange").disabled = false;
+      if ($("subFontSizeRange")) $("subFontSizeRange").disabled = isNone;
+      if ($("subFontSizeWrap")) {
+        $("subFontSizeWrap").style.opacity = isNone ? "0.38" : "1";
+        $("subFontSizeWrap").style.pointerEvents = isNone ? "none" : "auto";
+      }
+      if ($("subFontSizeVal")) {
+        $("subFontSizeVal").textContent = isNone ? "비활성 (보조 자막 꺼짐)" : `${getSubFontSize()}px`;
+      }
       if ($("btnSwapOrder")) {
         $("btnSwapOrder").disabled = isNone;
         $("btnSwapOrder").style.opacity = isNone ? "0.35" : "1";
@@ -4323,7 +4327,9 @@ ${transcript}`;
     let evenG2PendingText = null;
     let evenG2ThrottleTimer = null;
     let evenG2IsSending = false;
-    const EVEN_G2_THROTTLE_MS = 150; // 안경 실시간 갱신 간격 (BLE 전송이 끝나면 대기 없이 최신 텍스트 전송)
+    // 안경 갱신 간격: 250ms 고정 (너무 자주 갱신하면 화면이 깜박여 정신없어서 간격을 일정하게 유지)
+    const EVEN_G2_THROTTLE_MS = 250;
+    let evenG2LastSendAt = 0;
 
     // 안경에는 최근 확정 문장 2개 + 지금 말하는 문장을 함께 보냄 (폰 화면 흐름과 맞춤)
     let g2RecentLines = [];
@@ -4359,6 +4365,11 @@ ${transcript}`;
       return [...g2RecentLines, active].filter(Boolean).join("\n");
     }
 
+    // 마지막 전송 후 350ms가 지나지 않았으면 남은 시간만큼만 기다림
+    function evenG2WaitMs() {
+      return Math.max(0, EVEN_G2_THROTTLE_MS - (performance.now() - evenG2LastSendAt));
+    }
+
     async function pushTextToEvenG2(text, force = false, raw = false) {
       if (!evenBridge) return;
       // 요약 모드 중에는 자막 출력을 막음 (요약 화면은 raw 출력으로만 갱신)
@@ -4381,7 +4392,7 @@ ${transcript}`;
         evenG2ThrottleTimer = setTimeout(() => {
           evenG2ThrottleTimer = null;
           flushEvenG2Text();
-        }, EVEN_G2_THROTTLE_MS);
+        }, evenG2WaitMs());
       }
     }
 
@@ -4431,6 +4442,7 @@ ${transcript}`;
       evenG2PendingText = null;
       evenG2IsSending = true;
       const sendT0 = performance.now();
+      evenG2LastSendAt = sendT0;
       try {
         const sdk = window.EvenSDK || {};
         const attempts = [];
@@ -4470,7 +4482,7 @@ ${transcript}`;
           evenG2ThrottleTimer = setTimeout(() => {
             evenG2ThrottleTimer = null;
             flushEvenG2Text();
-          }, 0);
+          }, evenG2WaitMs());
         }
       }
     }
@@ -5222,34 +5234,6 @@ ${transcript}`;
       }
     }
 
-    // 이븐 mic 전용 잠금: 이븐 mic 선택 시에만 자동 키우기·게인·1·2번 자막 크기·HUD 상하단 바 사용
-    function setEvenLocked(el, locked) {
-      if (!el) return;
-      el.style.opacity = locked ? "0.38" : "1";
-      el.style.pointerEvents = locked ? "none" : "auto";
-    }
-    function applyEvenOnlyLockUI(forceHud = false) {
-      const evenOn = isEvenMicOn();
-      if ($("evenAgcToggle")) $("evenAgcToggle").disabled = !evenOn;
-      setEvenLocked($("evenAgcWrap"), !evenOn);
-      if ($("evenGainRange")) $("evenGainRange").disabled = !evenOn;
-      setEvenLocked($("evenGainWrap"), !evenOn);
-      // HUD 상·하단 바: 이븐 mic 선택 시 OFF 고정, 그 외 선택 시 ON
-      const hudToggle = $("showHudBarsToggle");
-      if (hudToggle) {
-        if (forceHud) {
-          applyHudBarsVisibility(!evenOn, true);
-          hudToggle.checked = !evenOn;
-        }
-        hudToggle.disabled = evenOn;
-        const hudRow = hudToggle.closest("label") && hudToggle.closest("label").parentElement;
-        setEvenLocked(hudRow, evenOn);
-      }
-      // PC 안정 표시: 이븐 mic 선택 시 비활성, 이븐 mic 이외 선택 시 활성
-      if ($("pcStableToggle")) $("pcStableToggle").disabled = evenOn;
-      setEvenLocked($("pcStableCard"), evenOn);
-    }
-
     function updateMicSourceUI() {
       const btnUser = $("btnMicUser");
       const btnPc = $("btnMicPc");
@@ -5278,7 +5262,6 @@ ${transcript}`;
 
       syncHudLabels();
       syncHistoryMicView();
-      applyEvenOnlyLockUI(true);
     }
 
     // 이븐 mic 입력 게인: PCM 16bit 샘플에 곱해 클리핑 방지 후 반환 (SDK audioPcm 수신 시 사용)
@@ -5672,7 +5655,6 @@ ${transcript}`;
       applyHudBarsVisibility(savedShowHudBars, false);
 
       applySubLayoutUI(false);
-      applyEvenOnlyLockUI(true);
       applyGroupModeUI(false);
       updateR1FooterGuide();
     }
