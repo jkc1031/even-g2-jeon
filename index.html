@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.34</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.35</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -4506,6 +4506,9 @@ ${transcript}`;
         await evenBridge.audioControl(true, sdk.AudioInputSource.Glasses);
         evenAudioActive = true;
         if (!evenEventBound) evenBridge.onEvenHubEvent((ev) => {
+          // R1 링 터치(싱글/더블) → 잠시멈춤·이어하기 / AI 예상 답변
+          const r1Kind = getGlassesR1Kind(ev);
+          if (r1Kind) { handleGlassesR1(r1Kind); return; }
           // 요약 모드: 안경 스와이프(textEvent 스크롤)로 1줄씩 이동
           if (summaryMode && ev && ev.textEvent) {
             summaryManualMove(summaryScrollDirection(ev.textEvent.eventType));
@@ -4629,6 +4632,35 @@ ${transcript}`;
     }
 
     // 스와이프 방향 판별: 쓸어내리기(SCROLL_BOTTOM) = 다음 / 쓸어올리기(SCROLL_TOP) = 이전
+    // 안경 R1 링 이벤트 판정: 더블클릭은 SDK 네이티브 이벤트, 싱글클릭은 CLICK(값 0이면 undefined로 올 수 있음)
+    let r1LastDoubleAt = 0;
+    function getGlassesR1Kind(ev) {
+      const src = (ev && (ev.sysEvent || ev.textEvent)) || null;
+      if (!src) return "";
+      const L = (window.EvenSDK && window.EvenSDK.OsEventTypeList) || {};
+      const t = src.eventType;
+      if (t !== undefined && t !== null && (t === L.DOUBLE_CLICK_EVENT || t === "DOUBLE_CLICK_EVENT")) return "double";
+      if (t === undefined || t === null || t === 0 || t === L.CLICK_EVENT || t === "CLICK_EVENT") {
+        // 더블클릭 직후 같이 들어오는 싱글클릭은 무시
+        if (Date.now() - r1LastDoubleAt < 400) return "";
+        return "single";
+      }
+      return "";
+    }
+    let r1GlassTimer = null;
+    function handleGlassesR1(kind) {
+      // 싱글은 320ms 대기 후 처리 (더블이 이어서 오면 취소 → 멈춤/이어하기가 잘못 토글되지 않음)
+      if (kind === "double") {
+        r1LastDoubleAt = Date.now();
+        clearTimeout(r1GlassTimer);
+        r1GlassTimer = null;
+        handleR1DoubleTap();
+      } else if (kind === "single") {
+        clearTimeout(r1GlassTimer);
+        r1GlassTimer = setTimeout(() => { r1GlassTimer = null; handleR1SingleTap(); }, 320);
+      }
+    }
+
     function summaryScrollDirection(eventType) {
       if (eventType === undefined || eventType === null) return 0;
       const L = (window.EvenSDK && window.EvenSDK.OsEventTypeList) || {};
