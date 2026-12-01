@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.30</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.33</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -426,7 +426,7 @@
           <div class="text-xs leading-relaxed text-slate-300">
             <p class="font-semibold text-slate-100 mb-0.5">입력 소스 안내 (Even G2 스마트 안경 전용)</p>
             <p class="text-slate-400">
-              기본값으로 <span class="text-emerald-300 font-medium">「이븐 mic (Even G2 안경 마이크)」</span>가 선택되어 있습니다. 안경 착용 후 [대화시작]을 누르면 번역 자막이 안경 렌즈(MicroLED HUD)로 실시간 전송됩니다. (PC 테스트 시에만 'PC 소리' 또는 '내 마이크'를 사용하세요)
+              기본값으로 <span class="text-emerald-300 font-medium">「이븐 mic (Even G2 안경 마이크)」</span>가 선택되어 있습니다. 안경 착용 후 [대화시작]을 누르면 번역 자막이 안경 렌즈(MicroLED HUD)로 실시간 전송됩니다. (PC 테스트 시에만 'PC 내부 mic' 또는 'PC 외부 mic'를 사용하세요)
             </p>
           </div>
         </div>
@@ -460,6 +460,7 @@
               <p id="phoneSubStatus" class="text-[11px] text-slate-400 mt-0.5">연결 대기 중</p>
             </div>
             <div class="flex items-center gap-1.5">
+              <span id="evenSoundState" class="text-[10px] font-semibold"></span>
               <span id="phoneAudioPct" class="text-[10px] text-slate-400 hud-mono">IN 0.0%</span>
               <div class="w-16 h-2 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
                 <div id="phoneAudioMeter" class="h-full w-0 bg-emerald-400 transition-all duration-75"></div>
@@ -467,7 +468,7 @@
             </div>
           </div>
 
-          <!-- 마이크 입력 3분할 선택 (내 마이크 / PC 소리 / 이븐 mic) -->
+          <!-- 마이크 입력 3분할 선택 (PC 외부 mic / PC 내부 mic / 이븐 mic) -->
           <div class="mb-2.5">
             <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1 px-0.5">
               <span>마이크 입력 선택</span>
@@ -476,11 +477,11 @@
             <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#0e1118] border border-slate-800">
               <button id="btnMicUser" type="button" class="py-1.5 px-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-slate-200 border border-transparent transition flex items-center justify-center gap-1">
                 <span class="w-1.5 h-1.5 rounded-full bg-slate-500" id="dotMicUser"></span>
-                <span>내 마이크</span>
+                <span>PC 외부 mic</span>
               </button>
               <button id="btnMicPc" type="button" class="py-1.5 px-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-slate-200 transition flex items-center justify-center gap-1">
                 <span class="w-1.5 h-1.5 rounded-full bg-slate-500" id="dotMicPc"></span>
-                <span>PC 소리</span>
+                <span>PC 내부 mic</span>
               </button>
               <button id="btnMicEven" type="button" class="py-1.5 px-1.5 rounded-lg text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition flex items-center justify-center gap-1">
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400" id="dotMicEven"></span>
@@ -490,7 +491,7 @@
           </div>
 
           <!-- 이븐 소리 자동 키우기 (ON/OFF) -->
-          <div class="mb-2 px-0.5 flex items-center justify-between gap-2">
+          <div id="evenAgcWrap" class="mb-2 px-0.5 flex items-center justify-between gap-2">
             <div class="min-w-0">
               <div class="text-[11px] text-slate-200">이븐 소리 자동 키우기</div>
               <div class="text-[10px] text-slate-500">켜면 작은 목소리는 키우고, 큰 소리는 찢어지지 않게 눌러줍니다.</div>
@@ -499,7 +500,7 @@
           </div>
 
           <!-- 이븐 mic 입력 게인 (사용자 조절) -->
-          <div class="mb-2.5 px-0.5">
+          <div id="evenGainWrap" class="mb-2.5 px-0.5">
             <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1">
               <span>이븐 mic 입력 게인</span>
               <span id="evenGainLabel" class="text-emerald-400 hud-mono">x2.0</span>
@@ -918,7 +919,7 @@
               </button>
               <button id="btnHistMicPc" type="button" class="py-1.5 px-2 rounded-lg text-[11px] font-medium text-slate-400 hover:text-slate-200 border border-transparent transition flex items-center justify-center gap-1.5">
                 <span id="dotHistMicPc" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
-                <span>PC / 내 마이크</span>
+                <span>PC 외부 · 내부 mic</span>
               </button>
             </div>
 
@@ -1119,8 +1120,8 @@
     let histActiveSource = selectedMicSource === "even" ? "even" : "pc";
 
     function getMicSourceLabel(src = selectedMicSource) {
-      if (src === "mic") return "내 마이크";
-      if (src === "pc") return "PC 소리";
+      if (src === "mic") return "PC 외부 mic";
+      if (src === "pc") return "PC 내부 mic";
       return "이븐 mic";
     }
 
@@ -1772,6 +1773,8 @@ ${contextText}`;
       pendingRms = 0;
       lastMeterW = "";
       if ($("phoneAudioPct")) $("phoneAudioPct").textContent = "IN 0.0%";
+      if ($("evenSoundState")) $("evenSoundState").textContent = "";
+      try { evenMon.state = ""; evenMon.t0 = 0; evenMon.clip = 0; evenMon.total = 0; evenMon.sumSq = 0; } catch (e) { /* 초기화 전 호출 무시 */ }
       if ($("phoneAudioMeter")) $("phoneAudioMeter").style.width = "0%";
       const barsWrap = $("hudAudioBars");
       if (barsWrap) {
@@ -2237,16 +2240,12 @@ ${contextText}`;
         }
       }
 
-      // 1번 자막 크기는 항상 동작 / 2번 자막 크기는 단일 표시(분할없음 + 보조 OFF)일 때 비활성화
-      if ($("fontSizeRange")) $("fontSizeRange").disabled = false;
-      if ($("subFontSizeRange")) $("subFontSizeRange").disabled = isNone;
-      if ($("subFontSizeWrap")) {
-        $("subFontSizeWrap").style.opacity = isNone ? "0.38" : "1";
-        $("subFontSizeWrap").style.pointerEvents = isNone ? "none" : "auto";
-      }
-      if ($("subFontSizeVal")) {
-        $("subFontSizeVal").textContent = isNone ? "비활성 (보조 자막 꺼짐)" : `${getSubFontSize()}px`;
-      }
+      // 1·2번 자막 크기: 이븐 mic 선택 시 잠금, 그 외에는 분할 설정과 무관하게 항상 활성
+      if ($("fontSizeRange")) $("fontSizeRange").disabled = evenOn;
+      setEvenLocked($("fontSizeRange") && $("fontSizeRange").parentElement, evenOn);
+      if ($("subFontSizeRange")) $("subFontSizeRange").disabled = evenOn;
+      setEvenLocked($("subFontSizeWrap"), evenOn);
+      if ($("subFontSizeVal")) $("subFontSizeVal").textContent = `${getSubFontSize()}px`;
       if ($("btnSwapOrder")) {
         $("btnSwapOrder").disabled = isNone;
         $("btnSwapOrder").style.opacity = isNone ? "0.35" : "1";
@@ -2680,7 +2679,7 @@ ${contextText}`;
       }
 
       if (title) {
-        title.textContent = isEven ? "이븐 mic 아카이브" : "PC / 내 마이크 아카이브";
+        title.textContent = isEven ? "이븐 mic 아카이브" : "PC 외부 · 내부 mic 아카이브";
       }
 
       if (pcView) {
@@ -2882,8 +2881,8 @@ ${transcript}`;
             <span class="text-[10px] text-slate-600 mt-1 inline-block">Even G2 안경으로 대화를 시작하면 스마트폰에 자동 영구 저장됩니다.</span>
           </div>` : `
           <div class="p-4 rounded-xl bg-[#151922] border border-slate-800/80 text-center text-slate-500">
-            아직 저장된 PC/내 마이크 전사 기록이 없습니다.<br />
-            <span class="text-[10px] text-slate-600 mt-1 inline-block">PC 또는 내 마이크로 대화를 시작하면 스마트폰에 자동 영구 저장됩니다.</span>
+            아직 저장된 PC 외부 · 내부 mic 전사 기록이 없습니다.<br />
+            <span class="text-[10px] text-slate-600 mt-1 inline-block">PC 또는 PC 외부 mic로 대화를 시작하면 스마트폰에 자동 영구 저장됩니다.</span>
           </div>`;
         return;
       }
@@ -4289,6 +4288,37 @@ ${transcript}`;
       return { pcm: out, rms: Math.sqrt(outSq / Math.max(1, n)) / 32768 };
     }
 
+    // 이븐 소리 상태 감시: 3초마다 깨짐(최대치 근접 샘플 비율)과 소리 크기를 계산해 evenMon.state에 저장
+    const evenMon = { clip: 0, total: 0, sumSq: 0, t0: 0, state: "" };
+    function evenMonitor(out, rmsOut) {
+      const now = Date.now();
+      if (!evenMon.t0) evenMon.t0 = now;
+      const n = out.length;
+      for (let i = 0; i < n; i++) {
+        const a = out[i] < 0 ? -out[i] : out[i];
+        if (a >= 30000) evenMon.clip++;
+      }
+      evenMon.total += n;
+      evenMon.sumSq += rmsOut * rmsOut * n;
+      if (now - evenMon.t0 >= 3000 && evenMon.total > 0) {
+        const clipRatio = evenMon.clip / evenMon.total;
+        const avgRms = Math.sqrt(evenMon.sumSq / evenMon.total);
+        evenMon.state = clipRatio > 0.001 ? "over" : (avgRms < 0.01 ? "low" : "ok");
+        const es = $("evenSoundState");
+        if (es) {
+          const map = {
+            ok: ["소리 적당", "text-emerald-400"],
+            low: ["소리 작음", "text-amber-300"],
+            over: ["소리 너무 큼(깨짐)", "text-rose-400"]
+          };
+          const m = map[evenMon.state];
+          es.textContent = m[0];
+          es.className = "text-[10px] font-semibold " + m[1];
+        }
+        evenMon.clip = 0; evenMon.total = 0; evenMon.sumSq = 0; evenMon.t0 = now;
+      }
+    }
+
     let evenG2LastSentText = "";
     let evenG2PendingText = null;
     let evenG2ThrottleTimer = null;
@@ -4491,12 +4521,15 @@ ${transcript}`;
           for (let i = 0; i < n; i++) raw[i] = dv.getInt16(i * 2, true);
           if (evenAgcOn) {
             const dsp = evenDspProcess(raw);
+            evenMonitor(dsp.pcm, dsp.rms);
             handleAudioChunk(dsp.rms, dsp.pcm);
           } else {
             const boosted = applyPcmGain(raw, evenMicGain);
             let sumSq = 0;
             for (let i = 0; i < n; i++) sumSq += boosted[i] * boosted[i];
-            handleAudioChunk(Math.sqrt(sumSq / Math.max(1, n)) / 32768, boosted);
+            const rmsB = Math.sqrt(sumSq / Math.max(1, n)) / 32768;
+            evenMonitor(boosted, rmsB);
+            handleAudioChunk(rmsB, boosted);
           }
         });
         evenEventBound = true;
@@ -5157,6 +5190,34 @@ ${transcript}`;
       }
     }
 
+    // 이븐 mic 전용 잠금: 이븐 mic 선택 시에만 자동 키우기·게인·1·2번 자막 크기·HUD 상하단 바 사용
+    function setEvenLocked(el, locked) {
+      if (!el) return;
+      el.style.opacity = locked ? "0.38" : "1";
+      el.style.pointerEvents = locked ? "none" : "auto";
+    }
+    function applyEvenOnlyLockUI(forceHud = false) {
+      const evenOn = isEvenMicOn();
+      if ($("evenAgcToggle")) $("evenAgcToggle").disabled = !evenOn;
+      setEvenLocked($("evenAgcWrap"), !evenOn);
+      if ($("evenGainRange")) $("evenGainRange").disabled = !evenOn;
+      setEvenLocked($("evenGainWrap"), !evenOn);
+      // HUD 상·하단 바: 이븐 mic 선택 시 OFF 고정, 그 외 선택 시 ON
+      const hudToggle = $("showHudBarsToggle");
+      if (hudToggle) {
+        if (forceHud) {
+          applyHudBarsVisibility(!evenOn, true);
+          hudToggle.checked = !evenOn;
+        }
+        hudToggle.disabled = evenOn;
+        const hudRow = hudToggle.closest("label") && hudToggle.closest("label").parentElement;
+        setEvenLocked(hudRow, evenOn);
+      }
+      // PC 안정 표시: 이븐 mic 선택 시 비활성, 이븐 mic 이외 선택 시 활성
+      if ($("pcStableToggle")) $("pcStableToggle").disabled = evenOn;
+      setEvenLocked($("pcStableCard"), evenOn);
+    }
+
     function updateMicSourceUI() {
       const btnUser = $("btnMicUser");
       const btnPc = $("btnMicPc");
@@ -5178,13 +5239,14 @@ ${transcript}`;
       if (dotEven) dotEven.className = (selectedMicSource === "even") ? "w-1.5 h-1.5 rounded-full bg-emerald-400" : "w-1.5 h-1.5 rounded-full bg-slate-500";
 
       if (hint) {
-        if (selectedMicSource === "mic") hint.textContent = "내 마이크 활성 (직접 발화)";
-        else if (selectedMicSource === "pc") hint.textContent = "PC 소리 활성 (유튜브/화상)";
+        if (selectedMicSource === "mic") hint.textContent = "PC 외부 mic 활성 (직접 발화)";
+        else if (selectedMicSource === "pc") hint.textContent = "PC 내부 mic 활성 (유튜브/화상)";
         else hint.textContent = "이븐 mic 활성 (G2 안경)";
       }
 
       syncHudLabels();
       syncHistoryMicView();
+      applyEvenOnlyLockUI(true);
     }
 
     // 이븐 mic 입력 게인: PCM 16bit 샘플에 곱해 클리핑 방지 후 반환 (SDK audioPcm 수신 시 사용)
@@ -5202,6 +5264,8 @@ ${transcript}`;
       store.set("g2_even_gain_v2", String(evenMicGain));
       const lb = $("evenGainLabel");
       if (lb) lb.textContent = "x" + evenMicGain.toFixed(1);
+      const rg = $("evenGainRange");
+      if (rg && parseFloat(rg.value) !== evenMicGain) rg.value = String(evenMicGain);
     }
     // 이븐 소리 자동 키우기 토글: ON이면 입력 게인 x4, OFF이면 x6으로 자동 설정
     let evenAgcOn = store.get("g2_even_agc_v1", "0") === "1";
@@ -5244,9 +5308,9 @@ ${transcript}`;
       if (nextSource === "even" && notifyEven) {
         showToast("이븐 mic 모드: G2 안경 마이크로 대화하며 실시간 번역 및 전사 기록이 저장됩니다.", "info");
       } else if (nextSource === "mic") {
-        showToast("내 마이크 모드: 내 목소리를 직접 마이크로 말하면 실시간 통역됩니다.", "info");
+        showToast("PC 외부 mic 모드: 내 목소리를 직접 마이크로 말하면 실시간 통역됩니다.", "info");
       } else if (nextSource === "pc") {
-        showToast("PC 소리 모드: 화면 공유 창에서 시스템 오디오를 공유하여 유튜브/화상회의 소리를 통역합니다.", "info");
+        showToast("PC 내부 mic 모드: 화면 공유 창에서 시스템 오디오를 공유하여 유튜브/화상회의 소리를 통역합니다.", "info");
       }
     }
 
@@ -5576,6 +5640,7 @@ ${transcript}`;
       applyHudBarsVisibility(savedShowHudBars, false);
 
       applySubLayoutUI(false);
+      applyEvenOnlyLockUI(true);
       applyGroupModeUI(false);
       updateR1FooterGuide();
     }
@@ -6060,7 +6125,7 @@ ${transcript}`;
       const text = records
         .map((h) => `[${h.time}] ${h.text}${h.orig ? `\n${h.orig}` : ""}`)
         .join("\n\n");
-      copyTextToClipboard(text, `${histActiveSource === "even" ? "이븐 mic" : "PC/내 마이크"} 전체 전사 기록을 복사했습니다.`);
+      copyTextToClipboard(text, `${histActiveSource === "even" ? "이븐 mic" : "PC 외부 · 내부 mic"} 전체 전사 기록을 복사했습니다.`);
     };
 
     $("btnClearHist").onclick = () => {
@@ -6076,7 +6141,7 @@ ${transcript}`;
         if (!activeSess) activeSessionId = null;
       }
       renderPhoneHistory();
-      showToast(`${viewingEven ? "이븐 mic" : "PC/내 마이크"} 전사 기록을 비웠습니다.`, "info");
+      showToast(`${viewingEven ? "이븐 mic" : "PC 외부 · 내부 mic"} 전사 기록을 비웠습니다.`, "info");
     };
   </script>
 
