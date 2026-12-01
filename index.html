@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.27</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.29</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -438,7 +438,7 @@
 
     <!-- 우측: 스마트폰 컴패니언 설정 앱 UI -->
     <aside id="settingsPanel" class="w-full max-w-[380px] shrink-0">
-      <div class="phone-frame p-4 flex flex-col h-[960px] max-h-[96vh]">
+      <div class="phone-frame p-4 flex flex-col">
         <!-- 스마트폰 상단 노치 & 상태바 -->
         <div class="flex items-center justify-between px-2 pb-3 mb-2 border-b border-slate-800/80">
           <span id="phoneClock" class="text-xs font-semibold text-slate-300 hud-mono">00:00</span>
@@ -555,7 +555,7 @@
         <div id="phoneTabBody" class="flex-1 min-h-0 flex flex-col overflow-hidden">
 
           <!-- 탭 1: 스마트폰 설정 -->
-          <div id="tabSettings" class="flex-1 min-h-0 overflow-y-auto custom-scroll pr-1 space-y-3.5 pb-2">
+          <div id="tabSettings" class="space-y-3.5 pb-2">
           <div id="pcStableCard" class="p-3.5 rounded-2xl bg-[#151922] border border-emerald-400/30 flex items-center justify-between gap-3">
             <div>
               <p class="text-xs font-semibold text-emerald-300">PC 안정 표시</p>
@@ -774,20 +774,17 @@
                       <span>⇄ 순서 반전</span>
                     </button>
                   </div>
-                  <span id="subLayoutHint" class="hud-mono text-emerald-400">줄 아래</span>
+                  <span id="subLayoutHint" class="hud-mono text-emerald-400">분할없음</span>
                 </div>
-                <div class="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#0e1118] border border-slate-800">
-                  <button id="btnSubLayoutBelow" type="button" title="1번 자막(윗줄) 아래에 2번 자막(아랫줄)을 나란히 표시합니다" class="py-1.5 px-1 rounded-lg text-[10.5px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition text-center truncate">
-                    줄 아래
+                <div class="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#0e1118] border border-slate-800">
+                  <button id="btnSubLayoutNone" type="button" title="분할 없이 1번 자막(번역문)만 화면에 단일 표시합니다" class="py-1.5 px-1 rounded-lg text-[10.5px] font-medium text-slate-400 hover:text-slate-200 border border-transparent transition text-center truncate">
+                    분할없음
                   </button>
                   <button id="btnSubLayoutSide" type="button" title="왼쪽에 1번 자막, 오른쪽에 2번 자막을 2단 컬럼으로 분할 표시합니다" class="py-1.5 px-1 rounded-lg text-[10.5px] font-medium text-slate-400 hover:text-slate-200 border border-transparent transition text-center truncate">
                     좌 | 우
                   </button>
                   <button id="btnSubLayoutSplit" type="button" title="상단 패널에 1번 자막, 하단 패널에 2번 자막을 독립 분할 표시합니다" class="py-1.5 px-1 rounded-lg text-[10.5px] font-medium text-slate-400 hover:text-slate-200 border border-transparent transition text-center truncate">
                     상 / 하
-                  </button>
-                  <button id="btnSubLayoutNone" type="button" title="분할 없이 1번 자막(번역문)만 화면에 단일 표시합니다" class="py-1.5 px-1 rounded-lg text-[10.5px] font-medium text-slate-400 hover:text-slate-200 border border-transparent transition text-center truncate">
-                    분할없음
                   </button>
                 </div>
               </div>
@@ -902,7 +899,7 @@
           </div>
 
           <!-- 탭 2: 전사 기록 (이븐 mic / PC mic 스마트폰 로컬 아카이브) -->
-          <div id="tabHistory" class="hidden flex-1 min-h-0 flex-col overflow-hidden">
+          <div id="tabHistory" class="hidden h-[640px] min-h-0 flex-col overflow-hidden">
 
             <!-- 상단 미니 마이크 소스 전환 바 -->
             <div class="shrink-0 mb-2.5 grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#0e1118] border border-slate-800">
@@ -1846,7 +1843,7 @@ ${contextText}`;
       const o = (original || "").trim();
 
       // 분할없음 모드: 1번 자막만 단일 표시 (번역문 t 우선, 대기 중일 땐 원문 o)
-      if (subLayoutMode === "none") {
+      if (getEffectiveSubLayout() === "none") {
         return {
           main: isOrderSwapped ? (o || t) : (t || o),
           sub: ""
@@ -2022,8 +2019,13 @@ ${contextText}`;
     let pcLastRender = 0;
     let pcStableTimer = null;
     let showDualSub = store.get("g2_dual_sub", "true") === "true";
-    let subLayoutMode = store.get("g2_sub_layout", "below");
-    if (!["below", "side", "split", "none"].includes(subLayoutMode)) subLayoutMode = "below";
+    let subLayoutMode = store.get("g2_sub_layout", "none");
+    // 구버전 "줄 아래"(below)는 "분할없음 + 보조 자막 ON"과 동일하므로 none으로 마이그레이션
+    if (!["side", "split", "none"].includes(subLayoutMode)) subLayoutMode = "none";
+    if (subLayoutMode !== "none") showDualSub = true;
+    function isEvenMicOn() {
+      return store.get("g2_mic_source_v3", "even") === "even";
+    }
     let groupMode = store.get("g2_group_mode", "sentence");
     if (!["sentence", "paragraph"].includes(groupMode)) groupMode = "sentence";
 
@@ -2039,9 +2041,13 @@ ${contextText}`;
       return isNaN(v) ? 14 : Math.min(40, Math.max(10, v));
     }
 
+    // 분할없음: 보조 자막 ON이면 1번 아래에 2번을 쌓는 줄 아래 방식, OFF면 단일 표시
+    // 좌|우 / 상|하: 보조 자막 강제 ON. 한↔영 양방향 모드에서는 줄 아래 방식으로 고정
     function getEffectiveSubLayout() {
-      if (subLayoutMode === "none") return "none";
-      if (!showDualSub || isCurrentBidi()) return "below";
+      if (subLayoutMode === "none") {
+        return (showDualSub && !isCurrentBidi()) ? "below" : "none";
+      }
+      if (isCurrentBidi()) return "below";
       return subLayoutMode;
     }
 
@@ -2054,7 +2060,7 @@ ${contextText}`;
       const srcLabel = getLangShortDisplayName(srcCode, true) || "원문";
       const dstLabel = getLangShortDisplayName(dstCode, false) || "한국어";
 
-      if (subLayoutMode === "none") {
+      if (getEffectiveSubLayout() === "none") {
         return {
           main: isOrderSwapped ? srcLabel : dstLabel,
           sub: "(비활성)",
@@ -2167,26 +2173,62 @@ ${contextText}`;
     }
 
     function applySubLayoutUI(save = false) {
-      const isNone = subLayoutMode === "none";
+      // 이븐 mic 모드에서는 분할없음만 사용 가능 (좌|우 / 상|하 자동 전환)
+      if (isEvenMicOn() && subLayoutMode !== "none") {
+        subLayoutMode = "none";
+        store.set("g2_sub_layout", "none");
+      }
+      // 좌|우 / 상|하는 보조 자막 강제 ON
+      if (subLayoutMode !== "none" && !showDualSub) {
+        showDualSub = true;
+        store.set("g2_dual_sub", true);
+      }
+
       const labels = getPaneLabels();
       const eff = getEffectiveSubLayout();
+      const isNone = eff === "none";
+      const evenOn = isEvenMicOn();
 
-      const hintMap = { below: "줄 아래", side: "좌 | 우", split: "상 / 하", none: "분할없음" };
-      const baseHint = hintMap[subLayoutMode] || "분할없음";
-      let hintText = baseHint;
-      if ((subLayoutMode === "side" || subLayoutMode === "split") && eff === "below") {
-        hintText = `${baseHint} → 줄 아래 (${!showDualSub ? "보조 자막 꺼짐" : "한↔영 양방향 모드"})`;
+      const hintMap = { none: "분할없음", side: "좌 | 우", split: "상 / 하" };
+      let hintText = hintMap[subLayoutMode] || "분할없음";
+      if (subLayoutMode !== "none" && eff === "below") {
+        hintText = `${hintText} → 한↔영 양방향 모드`;
       }
       if ($("subLayoutHint")) $("subLayoutHint").textContent = hintText;
 
       const activeBtnCls = "py-1.5 px-1 rounded-lg text-[10.5px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition text-center truncate";
       const idleBtnCls = "py-1.5 px-1 rounded-lg text-[10.5px] font-medium text-slate-400 hover:text-slate-200 border border-transparent transition text-center truncate";
-      if ($("btnSubLayoutBelow")) $("btnSubLayoutBelow").className = subLayoutMode === "below" ? activeBtnCls : idleBtnCls;
+      if ($("btnSubLayoutNone")) $("btnSubLayoutNone").className = subLayoutMode === "none" ? activeBtnCls : idleBtnCls;
       if ($("btnSubLayoutSide")) $("btnSubLayoutSide").className = subLayoutMode === "side" ? activeBtnCls : idleBtnCls;
       if ($("btnSubLayoutSplit")) $("btnSubLayoutSplit").className = subLayoutMode === "split" ? activeBtnCls : idleBtnCls;
-      if ($("btnSubLayoutNone")) $("btnSubLayoutNone").className = subLayoutMode === "none" ? activeBtnCls : idleBtnCls;
 
-      // 1번 자막 크기는 항상 동작 / 2번 자막 크기는 분할없음 시 비활성화
+      // 이븐 mic: 좌|우 / 상|하 버튼 잠금
+      ["btnSubLayoutSide", "btnSubLayoutSplit"].forEach((id) => {
+        const b = $(id);
+        if (!b) return;
+        b.disabled = evenOn;
+        b.style.opacity = evenOn ? "0.35" : "1";
+        b.style.pointerEvents = evenOn ? "none" : "auto";
+        b.title = evenOn
+          ? "이븐 mic 모드에서는 분할없음만 사용할 수 있습니다"
+          : (id === "btnSubLayoutSide"
+              ? "왼쪽에 1번 자막, 오른쪽에 2번 자막을 2단 컬럼으로 분할 표시합니다 (보조 자막 자동 ON)"
+              : "상단 패널에 1번 자막, 하단 패널에 2번 자막을 독립 분할 표시합니다 (보조 자막 자동 ON)");
+      });
+
+      // 보조 자막 스위치: 분할없음에서만 조작 가능, 좌|우·상|하에서는 ON 고정
+      const dualLocked = subLayoutMode !== "none";
+      if ($("dualSubToggle")) {
+        $("dualSubToggle").checked = showDualSub;
+        $("dualSubToggle").disabled = dualLocked;
+        const dualWrap = $("dualSubToggle").closest("label");
+        if (dualWrap) {
+          dualWrap.style.opacity = dualLocked ? "0.45" : "1";
+          dualWrap.style.pointerEvents = dualLocked ? "none" : "auto";
+        }
+      }
+
+      // 1번 자막 크기는 항상 동작 / 2번 자막 크기는 단일 표시(분할없음 + 보조 OFF)일 때 비활성화
       if ($("fontSizeRange")) $("fontSizeRange").disabled = false;
       if ($("subFontSizeRange")) $("subFontSizeRange").disabled = isNone;
       if ($("subFontSizeWrap")) {
@@ -2194,13 +2236,13 @@ ${contextText}`;
         $("subFontSizeWrap").style.pointerEvents = isNone ? "none" : "auto";
       }
       if ($("subFontSizeVal")) {
-        $("subFontSizeVal").textContent = isNone ? "비활성 (분할없음)" : `${getSubFontSize()}px`;
+        $("subFontSizeVal").textContent = isNone ? "비활성 (보조 자막 꺼짐)" : `${getSubFontSize()}px`;
       }
       if ($("btnSwapOrder")) {
         $("btnSwapOrder").disabled = isNone;
         $("btnSwapOrder").style.opacity = isNone ? "0.35" : "1";
         $("btnSwapOrder").style.pointerEvents = isNone ? "none" : "auto";
-        $("btnSwapOrder").title = isNone ? "분할없음 모드에서는 순서 반전이 비활성화됩니다" : "1번 자막(좌/상)과 2번 자막(우/하)의 표시 순서를 맞바꿉니다";
+        $("btnSwapOrder").title = isNone ? "보조 자막이 꺼진 상태에서는 순서 반전이 비활성화됩니다" : "1번 자막(좌/상)과 2번 자막(우/하)의 표시 순서를 맞바꿉니다";
       }
 
       if (hudEls.sideLabelLeft) hudEls.sideLabelLeft.textContent = labels.main;
@@ -4917,11 +4959,11 @@ ${transcript}`;
     }
 
     // =========================================================================
-    // 9. HUD 실시간 타이핑 데모 (줄 아래 / 좌|우 / 상/하 & 문단 묶기 테스트용)
+    // 9. HUD 실시간 타이핑 데모 (분할없음 / 좌|우 / 상/하 & 문단 묶기 테스트용)
     // =========================================================================
     const DEMO_SCRIPTS = [
       { ko: "Even Realities G2 실시간 영어통역 화면입니다.", en: "This is the Even Realities G2 live translation display." },
-      { ko: "보조 자막은 줄 아래, 좌|우, 상/하 3가지 배치로 바꿀 수 있습니다.", en: "Secondary subtitles can be switched between Below, Side-by-Side, and Top/Bottom." },
+      { ko: "보조 자막은 분할없음, 좌|우, 상/하 3가지 배치로 바꿀 수 있습니다.", en: "Secondary subtitles can be switched between None, Side-by-Side, and Top/Bottom." },
       { ko: "문단 묶기 모드를 켜면 마침표 보호 규칙으로 문장 중간이 끊기지 않습니다.", en: "With paragraph grouping enabled, sentence-end protection prevents mid-sentence breaks." },
       { ko: "문단 분리 침묵 시간은 원하는 초 단위로 직접 입력할 수 있습니다.", en: "You can type any custom silence threshold in seconds for paragraph breaks." }
     ];
@@ -5171,6 +5213,7 @@ ${transcript}`;
       store.set("g2_mic_source_v3", nextSource);
       store.set("g2_mic_source", nextSource);
       updateMicSourceUI();
+      applySubLayoutUI(true);
       if (nextSource === "even" && notifyEven) {
         showToast("이븐 mic 모드: G2 안경 마이크로 대화하며 실시간 번역 및 전사 기록이 저장됩니다.", "info");
       } else if (nextSource === "mic") {
@@ -5518,10 +5561,6 @@ ${transcript}`;
       $("btnSwapOrder").onclick = toggleOrderSwap;
     }
 
-    $("btnSubLayoutBelow").onclick = () => {
-      subLayoutMode = "below";
-      applySubLayoutUI(true);
-    };
     // 좌|우 / 상|하는 보조 자막이 있어야 의미가 있으므로, 누르면 보조 자막을 자동으로 켭니다
     function enableDualForSplit() {
       if (showDualSub) return;
@@ -5529,22 +5568,24 @@ ${transcript}`;
       store.set("g2_dual_sub", true);
       if ($("dualSubToggle")) $("dualSubToggle").checked = true;
     }
-    $("btnSubLayoutSide").onclick = () => {
-      subLayoutMode = "side";
-      enableDualForSplit();
-      applySubLayoutUI(true);
-    };
-    $("btnSubLayoutSplit").onclick = () => {
-      subLayoutMode = "split";
-      enableDualForSplit();
-      applySubLayoutUI(true);
-    };
     if ($("btnSubLayoutNone")) {
       $("btnSubLayoutNone").onclick = () => {
         subLayoutMode = "none";
         applySubLayoutUI(true);
       };
     }
+    $("btnSubLayoutSide").onclick = () => {
+      if (isEvenMicOn()) { showToast("이븐 mic 모드에서는 분할없음만 사용할 수 있습니다.", "warn"); return; }
+      subLayoutMode = "side";
+      enableDualForSplit();
+      applySubLayoutUI(true);
+    };
+    $("btnSubLayoutSplit").onclick = () => {
+      if (isEvenMicOn()) { showToast("이븐 mic 모드에서는 분할없음만 사용할 수 있습니다.", "warn"); return; }
+      subLayoutMode = "split";
+      enableDualForSplit();
+      applySubLayoutUI(true);
+    };
 
     // 자막 묶기 방식 (문장별 / 문단 묶기) 버튼 이벤트
     $("btnGroupSentence").onclick = () => {
@@ -5836,7 +5877,7 @@ ${transcript}`;
     };
 
     $("subFontSizeRange").oninput = () => {
-      if (subLayoutMode === "none") return;
+      if (getEffectiveSubLayout() === "none") return;
       const v = $("subFontSizeRange").value;
       $("subFontSizeVal").textContent = v + "px";
       $("hudCurrentSub").style.fontSize = v + "px";
@@ -5850,6 +5891,11 @@ ${transcript}`;
     };
 
     $("dualSubToggle").onchange = () => {
+      if (subLayoutMode !== "none") {
+        $("dualSubToggle").checked = true;
+        showToast("좌|우 / 상|하 모드에서는 보조 자막이 항상 켜져 있습니다. 분할없음에서 끌 수 있어요.", "warn");
+        return;
+      }
       showDualSub = $("dualSubToggle").checked;
       store.set("g2_dual_sub", showDualSub);
       applySubLayoutUI(false);
