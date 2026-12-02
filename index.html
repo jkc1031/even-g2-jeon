@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.40</title>
+  <title>Even G2 Live Translate HUD v0.1.41</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.40</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.41</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -4191,12 +4191,13 @@ ${transcript}`;
       if (!primaryOpen && !secondaryOpen) return;
 
       const now = performance.now();
-      // 이븐 mic 경로는 무음 차단을 끈다: 안경 마이크는 음량이 작아 말소리가 차단되어 출력이 뭉쳐 나왔음
-      const gateEnabled = selectedMicSource !== "even";
+      // 무음 차단은 이븐/PC 공통 적용 (기준선 0%면 자동으로 전부 전송)
+      const gateEnabled = true;
       const threshold = parseFloat($("gateRange").value) / 100;
       const wasBlocked = gateEnabled && (now - lastVoiceTs > GATE_HOLD_MS);
 
-      if (rms >= Math.max(0.002, threshold)) {
+      // 0%면 무음 차단을 완전히 끈다(모든 소리 전송)
+      if (rms >= (threshold > 0 ? Math.max(0.002, threshold) : 0)) {
         if (now - lastVoiceTs > 800) {
           lastSpeechDetectTs = now;
         }
@@ -5717,8 +5718,9 @@ ${translated}`;
 
       const savedGateVal = store.get("g2_gate_val_v3", "3.0");
       // 저장값(예: 0.8, 3.0)을 1~5 선택지 중 가장 가까운 값으로 맞춤
-      const gateOptions = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
-      const savedNum = parseFloat(savedGateVal) || 3;
+      const gateOptions = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+      const savedParsed = parseFloat(savedGateVal);
+      const savedNum = Number.isNaN(savedParsed) ? 3 : savedParsed;
       const gateSnap = gateOptions.reduce((a, b) => (Math.abs(b - savedNum) < Math.abs(a - savedNum) ? b : a));
       $("gateRange").value = String(gateSnap);
       $("gateVal").textContent = `${gateSnap}%`;
@@ -6098,7 +6100,7 @@ ${translated}`;
       $("gateVal").textContent = `${v}%`;
       store.set("g2_gate_val_v3", String(v));
     };
-    $("gateDownBtn").onclick = () => setGate(Math.max(1, parseFloat($("gateRange").value) - 0.5));
+    $("gateDownBtn").onclick = () => setGate(Math.max(0, parseFloat($("gateRange").value) - 0.5));
     $("gateUpBtn").onclick = () => setGate(Math.min(5, parseFloat($("gateRange").value) + 0.5));
 
     $("fontSizeRange").oninput = () => {
