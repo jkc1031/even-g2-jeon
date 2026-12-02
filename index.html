@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.53</title>
+  <title>Even G2 Live Translate HUD v0.1.56</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -260,13 +260,13 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.53</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.56</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
     <div class="flex items-center gap-2">
       <button id="btnOpenApiKey" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-700/80 hover:bg-emerald-600 text-white border border-emerald-500/60 transition">
-        ⚙ API <span id="headerKeyCount" class="font-mono font-normal text-emerald-100/80"></span>
+        ⚙ API<span id="headerKeyCount" class="font-mono font-normal text-emerald-100/80"></span>
       </button>
       <button id="btnTogglePanel" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition">
         <span id="togglePanelLabel">설정창 숨기기</span>
@@ -5220,6 +5220,7 @@ ${transcript}`;
       store.set("g2_lang", targetLang);
 
       activeKey = key;
+      updateApiKeyHeaderLabel();
       activeEngineMode = engineMode;
       activeModelName = modelName;
       activeTargetLang = targetLang;
@@ -5788,6 +5789,22 @@ ${transcript}`;
     // 개인용 기본 API 키 (앱 재실행 시에도 항상 사용)
     const BUILTIN_API_KEYS = [];
 
+    // 헤더 표시: 현재 연결에 쓰는 키의 "번호/전체 · 끝 4자리" (키 전체는 표시하지 않음)
+    function updateApiKeyHeaderLabel(keyOverride) {
+      const hk = $("headerKeyCount");
+      if (!hk) return;
+      const target = ((keyOverride !== undefined && keyOverride !== null) ? keyOverride : activeKey || "").trim();
+      const keys = getApiKeys();
+      const total = keys.length;
+      const idx = target ? keys.indexOf(target) : -1;
+      if (idx >= 0) {
+        const tail = target.slice(-4);
+        hk.textContent = `(${idx + 1}/${total} · …${tail})`;
+      } else {
+        hk.textContent = `(${total})`;
+      }
+    }
+
     function getApiKeys() {
       let stored = [];
       try {
@@ -5822,7 +5839,7 @@ ${transcript}`;
     }
 
     function renderApiKeyChips() {
-      updateApiKeyHeaderBadge();
+      updateApiKeyHeaderLabel();
       const container = $("apiKeyChips");
       const badge = $("apiKeyCountBadge");
       if (!container) return;
@@ -5921,6 +5938,12 @@ ${transcript}`;
     let currentApiKeyIndex = 0;
     const keyCooldownMap = new Map();
 
+    function markApiKeyBlocked(key, cooldownSeconds, statusCode) {
+      if (!key) return;
+      keyCooldownMap.set(key, Date.now() + cooldownSeconds * 1000);
+      showToast(`API 키 (${maskApiKey(key)}) 오류(HTTP ${statusCode}). 다음 키로 자동 전환합니다.`, "error");
+    }
+
     function markApiKeyCooldown(key, cooldownSeconds = 60) {
       if (!key) return;
       keyCooldownMap.set(key, Date.now() + cooldownSeconds * 1000);
@@ -5939,19 +5962,16 @@ ${transcript}`;
       return true;
     }
 
-    let lastApiKeyUsage = { no: 0, total: 0 };
+    let lastPickedApiKey = "";
 
-    function getNextApiKey(purpose = "general") {
+    function getNextApiKey(purpose = "general", excludeKeys = []) {
       const keys = getApiKeys();
       if (keys.length === 0) {
         const fallback = ($("apiKeyInput") ? $("apiKeyInput").value : "").trim();
-        lastApiKeyUsage = { no: 0, total: 0 };
-        updateApiKeyHeaderBadge();
         return fallback;
       }
       if (keys.length === 1) {
-        lastApiKeyUsage = { no: 1, total: 1 };
-        updateApiKeyHeaderBadge();
+        lastPickedApiKey = keys[0];
         return keys[0];
       }
 
@@ -5959,48 +5979,53 @@ ${transcript}`;
       const validKeys = keys.filter((k) => !isKeyInCooldown(k));
       const pool = validKeys.length > 0 ? validKeys : keys;
 
-      const selected = pool[currentApiKeyIndex % pool.length];
-      currentApiKeyIndex = (currentApiKeyIndex + 1) % pool.length;
+      // 이번 요청에서 이미 쓴 키 제외 (모두 쓴 경우에는 풀 전체 사용)
+      let candidates = pool.filter((k) => !excludeKeys.includes(k));
+      if (candidates.length === 0) candidates = pool;
 
-      // 전체 등록 목록 기준 번호 (쿨다운으로 풀이 줄어도 번호는 등록 순서 그대로)
-      lastApiKeyUsage = { no: keys.indexOf(selected) + 1, total: keys.length };
-      updateApiKeyHeaderBadge();
+      // 직전에 쓴 키는 가능하면 피함
+      const notLast = candidates.filter((k) => k !== lastPickedApiKey);
+      if (notLast.length > 0) candidates = notLast;
+
+      // 무작위 선택
+      const selected = candidates[Math.floor(Math.random() * candidates.length)];
+      lastPickedApiKey = selected;
       return selected;
-    }
-
-    function getApiKeyUsageLabel() {
-      if (!lastApiKeyUsage.total) return "API";
-      return `API(${lastApiKeyUsage.no}/${lastApiKeyUsage.total})`;
-    }
-
-    function updateApiKeyHeaderBadge() {
-      const hk = $("headerKeyCount");
-      if (!hk) return;
-      const total = getApiKeys().length;
-      // 사용 기록이 있고 번호가 현재 등록 개수 안에 있을 때만 n/total 표시
-      if (lastApiKeyUsage.total > 0 && lastApiKeyUsage.no <= total) {
-        hk.textContent = `(${lastApiKeyUsage.no}/${total})`;
-      } else {
-        hk.textContent = `(${total})`;
-      }
     }
 
     async function fetchWithKeyFailover(urlBuilder, options = {}, maxRetries = 0) {
       const keys = getApiKeys();
       const attemptsLimit = Math.max(1, Math.min(keys.length, maxRetries > 0 ? maxRetries : keys.length));
       let lastError = null;
+      let lastRes = null;
+      const triedKeys = [];
 
       for (let attempt = 0; attempt < attemptsLimit; attempt++) {
-        const key = getNextApiKey("rest");
+        const key = getNextApiKey("rest", triedKeys);
         if (!key) {
           throw new Error("등록된 API 키가 없습니다. 설정에서 키를 추가해 주세요.");
         }
+        triedKeys.push(key);
+        // 이 요청에 실제로 쓰는 키를 헤더에 표시
+        updateApiKeyHeaderLabel(key);
         const url = typeof urlBuilder === "function" ? urlBuilder(key) : urlBuilder;
         try {
           const res = await fetch(url, options);
           if (res.status === 429) {
+            // 한도 초과: 60초 제외 후 다음 키
             markApiKeyCooldown(key, 60);
             lastError = new Error("API 키 할당량 초과 (HTTP 429)");
+            continue;
+          }
+          if (res.status === 400 || res.status === 401 || res.status === 403) {
+            // 키 자체 오류: 10분 제외 후 다음 키
+            markApiKeyBlocked(key, 600, res.status);
+            lastRes = res;
+            continue;
+          }
+          if (res.status >= 500) {
+            // 서버 일시 오류: 키는 제외하지 않고 다음 키로 한 번 더 시도
+            lastRes = res;
             continue;
           }
           return res;
@@ -6009,6 +6034,7 @@ ${transcript}`;
           if (attempt === attemptsLimit - 1) throw err;
         }
       }
+      if (lastRes) return lastRes;
       throw lastError || new Error("모든 API 키의 호출 할당량이 초과되었습니다.");
     }
 
