@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate — 실시간 영어통역 HUD</title>
+  <title>Even G2 Live Translate HUD v0.1.40</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.39</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.40</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -2569,7 +2569,7 @@ ${contextText}`;
       const subFs = getSubFontSize();
 
       if (isRunning && isPaused && !currentTranslated && !currentOriginal.trim()) {
-        if (hudLines.length === 0) {
+        if (hudLines.length === 0 && selectedMicSource !== "even") {
           text = "일시정지됨 (이어하기를 누르면 바로 재개됩니다)";
           opacity = "0.75";
         } else {
@@ -4256,9 +4256,9 @@ ${transcript}`;
     let evenEventBound = false;
 
     // G2 안경 화면(녹색 MicroLED, 2~3줄) 규격 맞춤 포맷터
-    // 안경 화면에 한 번에 보이는 줄 수(실기기 관찰값 10줄).
+    // 안경 화면에 한 번에 보이는 줄 수(실기기 관찰 기준 사용자 선택값 9줄, 최신 문장이 잘리지 않도록 조정).
     // 넘치는 오래된 줄은 위에서 빠지고, 최신 문장은 항상 화면 맨 아래에 보임.
-    const G2_VISIBLE_LINES = 10;
+    const G2_VISIBLE_LINES = 9;
     // 한 줄에 들어가는 대략적인 글자 수 (줄바꿈 추정용, 실기기 확인 후 조정 가능)
     const G2_CHARS_PER_LINE = 40;
     // 긴 줄을 화면 폭에 맞춰 여러 줄로 나눔 (공백 기준, 공백이 없으면 글자 단위로 자름)
@@ -4960,8 +4960,10 @@ ${transcript}`;
     function pauseCapture(silent = false) {
       if (!isRunning || isPaused) return;
       isPaused = true;
+      const evenFreeze = selectedMicSource === "even";
 
-      if (currentTranslated.trim() || stableBuffer.trim()) {
+      // 이븐 mic: 현재 번역 화면을 그대로 멈추기 위해 문장을 확정하지 않음 (PC 모드는 기존 동작 유지)
+      if (!evenFreeze && (currentTranslated.trim() || stableBuffer.trim())) {
         commitCurrentLine(true);
       }
 
@@ -4977,8 +4979,11 @@ ${transcript}`;
 
       resetAudioMeter();
       updateMainButton(true, true);
-      setConnectionStatus(`일시정지 중 (${getMicSourceLabel()} 유지)`, "paused");
-      pushTextToEvenG2("일시정지됨", true);
+      // 이븐 mic: 상태 문구를 남기지 않고 마지막 번역 화면을 그대로 유지
+      if (!evenFreeze) {
+        setConnectionStatus(`일시정지 중 (${getMicSourceLabel()} 유지)`, "paused");
+        pushTextToEvenG2("일시정지됨", true);
+      }
       renderHudActive();
       if (!silent) {
         showToast("통역을 잠시 멈췄습니다. 「이어하기」를 누르면 팝업 없이 바로 재개됩니다.", "info");
