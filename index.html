@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.48</title>
+  <title>Even G2 Live Translate HUD v0.1.49</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.48</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.49</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1502,34 +1502,85 @@ ${contextText}`;
         .slice(0, 3);
     }
 
+    async function forceReturnToTranslation() {
+      console.log("[ReturnToTranslation] Forcing return to live translation mode...");
+
+      // 1. AI 추천 표현 모드 완전 리셋
+      ptQaState.active = false;
+      ptQaState.status = "idle";
+      ptQaState.korean = "";
+      ptQaState.answerText = "";
+      stopPtMicMeter();
+
+      // 2. AI 예상 답변 오버레이 완전 리셋
+      if (replyAbortController) {
+        try { replyAbortController.abort(); } catch (e) {}
+        replyAbortController = null;
+      }
+      isReplyOverlayOpen = false;
+      isReplyLoading = false;
+      const overlay = $("hudReplyOverlay");
+      const loading = $("hudReplyLoading");
+      if (loading) loading.classList.add("hidden");
+      if (overlay) overlay.classList.add("hidden");
+
+      // 3. 안경 화면 즉각 강제 덮어쓰기 (AI 화면을 지우고 실시간 통역 대기/자막 표출)
+      const returnHudText = (currentTranslated && currentTranslated.trim())
+        ? currentTranslated
+        : (stableBuffer && stableBuffer.trim())
+        ? stableBuffer
+        : "[실시간 통역]\n상대방의 음성을 듣고 있습니다...";
+
+      if (evenBridge) {
+        pushTextToEvenG2(returnHudText, true, true);
+        if (selectedMicSource === "even" && !evenAudioActive && window.EvenSDK) {
+          try {
+            await evenBridge.audioControl(true, window.EvenSDK.AudioInputSource.Glasses);
+            evenAudioActive = true;
+          } catch (e) {
+            console.warn("audioControl 재활성화 실패:", e);
+          }
+        }
+      }
+
+      // 4. 통역 엔진 상태 강제 가동
+      if (isRunning) {
+        isPaused = false;
+        reconnectAttempts = 0;
+        lastSpeechDetectTs = 0;
+        lastVoiceTs = 0;
+        preRoll = [];
+        updateMainButton(true, false);
+
+        const isDualBidi = (activeEngineMode === "live-translate" && isBidiPairMode(activeTargetLang));
+        const primaryOpen = isWsReady && ws && ws.readyState === WebSocket.OPEN;
+        const secondaryOpen = !isDualBidi || (isWsSecondaryReady && wsSecondary && wsSecondary.readyState === WebSocket.OPEN);
+
+        if (!primaryOpen || !secondaryOpen) {
+          setConnectionStatus("세션 재연결 중...", "connecting");
+          openWebSocketSessions();
+        } else {
+          setConnectionStatus(`실시간 통역 중 (${getMicSourceLabel()})`, "live");
+        }
+        renderHudActive();
+      } else {
+        await startCapture();
+      }
+
+      updateR1FooterGuide();
+      showToast("실시간 통역 모드로 복귀했습니다.", "info");
+    }
+
     function handleR1SingleTap() {
-      // 1. PTT AI 추천표현 화면이 열려있는 경우: 닫고 실시간 통역 모드로 100% 복귀
-      if (ptQaState.active) {
-        closePtQaOverlay();
-        if (isRunning) {
-          if (isPaused) {
-            resumeCapture();
-          }
-        } else {
-          startCapture();
-        }
+      console.log("[R1 Single Tap] ptQaState.active:", ptQaState.active, "isReplyOverlayOpen:", isReplyOverlayOpen, "isRunning:", isRunning, "isPaused:", isPaused);
+
+      // 1. AI 추천 표현 또는 AI 예상 답변 화면이 열려있는 경우: 100% 무조건 실시간 통역 복귀
+      if (ptQaState.active || isReplyOverlayOpen) {
+        forceReturnToTranslation();
         return;
       }
 
-      // 2. AI 예상 답변 오버레이가 열려있는 경우: 닫고 실시간 통역 모드로 100% 복귀
-      if (isReplyOverlayOpen) {
-        closeReplyOverlay();
-        if (isRunning) {
-          if (isPaused) {
-            resumeCapture();
-          }
-        } else {
-          startCapture();
-        }
-        return;
-      }
-
-      // 3. 일반 통역 상태: 잠시멈춤 / 이어하기 토글
+      // 2. 일반 통역 상태: 잠시멈춤 / 이어하기 토글
       if (isRunning) {
         if (isPaused) {
           resumeCapture();
@@ -1539,9 +1590,10 @@ ${contextText}`;
         return;
       }
 
-      // 4. 대화 미시작 상태에서 1회 탭 시: 즉시 통역 시작
+      // 3. 대화 미시작 상태: 즉시 통역 시작
       startCapture();
     }
+
 
     async function handleR1DoubleTap() {
       const apiKey = (activeKey || $("apiKeyInput").value || "").trim();
@@ -4825,16 +4877,7 @@ ${transcript}`;
     }
 
     function closePtQaOverlay() {
-      ptQaState.active = false;
-      ptQaState.status = "idle";
-      ptQaState.korean = "";
-      ptQaState.answerText = "";
-      stopPtMicMeter();
-      if (evenBridge) {
-        const resumeText = currentTranslated || stableBuffer || "실시간 통역 재개";
-        pushTextToEvenG2(resumeText, true, true);
-      }
-      showToast("AI 영작 화면을 닫고 실시간 통역을 재개했습니다. (R1 이어하기)", "info");
+      forceReturnToTranslation();
     }
 
     async function askGeminiForKoreanToEnglish(audioChunks, fallbackText = "") {
@@ -5039,7 +5082,8 @@ ${transcript}`;
         handleR1DoubleTap();
       } else if (kind === "single") {
         clearTimeout(r1GlassTimer);
-        r1GlassTimer = setTimeout(() => { r1GlassTimer = null; handleR1SingleTap(); }, 320);
+        r1GlassTimer = null;
+        handleR1SingleTap();
       }
     }
 
