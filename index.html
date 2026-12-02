@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.50</title>
+  <title>Even G2 Live Translate HUD v0.1.51</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.50</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.51</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -5063,12 +5063,22 @@ ${transcript}`;
       const L = (window.EvenSDK && window.EvenSDK.OsEventTypeList) || {};
       const t = src.eventType;
 
-      // R1 롱프레스 뗌 (LONG_PRESS_RELEASE = 10)
-      if (t === 10 || t === "LONG_PRESS_RELEASE" || t === L.LONG_PRESS_RELEASE) {
+      // 화면 진입/이탈/시스템 이벤트는 R1 입력이 아니므로 명시적으로 무시 (코드 4 = FOREGROUND_ENTER 오인 방지)
+      const ignoredOs = [L.FOREGROUND_ENTER_EVENT, L.FOREGROUND_EXIT_EVENT, L.ABNORMAL_EXIT_EVENT, L.SYSTEM_EXIT_EVENT];
+      if (ignoredOs.some((v) => v !== undefined && t === v)) return "";
+      if (t === "FOREGROUND_ENTER_EVENT" || t === "FOREGROUND_EXIT_EVENT" || t === "ABNORMAL_EXIT_EVENT" || t === "SYSTEM_EXIT_EVENT") return "";
+      const fgEnterKnown = L.FOREGROUND_ENTER_EVENT !== undefined;
+
+      // R1 롱프레스 뗌 (LONG_PRESS_RELEASE = 10, SDK 상수 우선)
+      const isRelease = (L.LONG_PRESS_RELEASE !== undefined) ? t === L.LONG_PRESS_RELEASE : t === 10;
+      if (isRelease || t === "LONG_PRESS_RELEASE") {
         return "long_release";
       }
-      // R1 롱프레스 누름/홀드 (LONG_PRESS_START = 9 또는 4)
-      if (t === 9 || t === 4 || t === "LONG_PRESS_START" || t === L.LONG_PRESS_START) {
+      // R1 롱프레스 누름/홀드 (LONG_PRESS_START = 9, SDK 상수 우선. 4는 SDK 상수가 없을 때만 레거시 허용)
+      const isStart = (L.LONG_PRESS_START !== undefined)
+        ? t === L.LONG_PRESS_START
+        : (t === 9 || (t === 4 && !fgEnterKnown));
+      if (isStart || t === "LONG_PRESS_START") {
         return "long_start";
       }
 
@@ -5091,7 +5101,17 @@ ${transcript}`;
       return "";
     }
     let r1GlassTimer = null;
+    let r1LastSingleAt = 0;
     function handleGlassesR1(kind) {
+      // 1탭 중복 방지: 같은 탭이 두 번 들어와 일시멈춤/이어하기가 뒤집히는 현상 차단 (300ms 이내 재입력 무시)
+      if (kind === "single") {
+        const now = Date.now();
+        if (now - r1LastSingleAt < 300) {
+          console.log("[R1 Single Tap] 중복 이벤트 무시");
+          return;
+        }
+        r1LastSingleAt = now;
+      }
       if (kind === "long_start") {
         handlePtLongPressStart();
       } else if (kind === "long_release") {
