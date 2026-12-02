@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.47</title>
+  <title>Even G2 Live Translate HUD v0.1.48</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.47</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.48</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1383,7 +1383,7 @@
       const loading = $("hudReplyLoading");
       if (loading) loading.classList.add("hidden");
       if (overlay) overlay.classList.add("hidden");
-      pushTextToEvenG2(g2ComposeGlasses(""), true);
+      pushTextToEvenG2(g2ComposeGlasses("") || "실시간 통역 대기 중", true, true);
       updateR1FooterGuide();
       scrollHudToBottom();
     }
@@ -1503,18 +1503,35 @@ ${contextText}`;
     }
 
     function handleR1SingleTap() {
-      // PTT AI 영작 모드 활성 상태면 영작 화면을 닫고 실시간 통역 이어하기(Resume)
+      // 1. PTT AI 추천표현 화면이 열려있는 경우: 닫고 실시간 통역 모드로 100% 복귀
       if (ptQaState.active) {
         closePtQaOverlay();
-        if (isRunning && isPaused) {
-          resumeCapture();
+        if (isRunning) {
+          if (isPaused) {
+            resumeCapture();
+          }
+        } else {
+          startCapture();
         }
         return;
       }
 
+      // 2. AI 예상 답변 오버레이가 열려있는 경우: 닫고 실시간 통역 모드로 100% 복귀
+      if (isReplyOverlayOpen) {
+        closeReplyOverlay();
+        if (isRunning) {
+          if (isPaused) {
+            resumeCapture();
+          }
+        } else {
+          startCapture();
+        }
+        return;
+      }
+
+      // 3. 일반 통역 상태: 잠시멈춤 / 이어하기 토글
       if (isRunning) {
         if (isPaused) {
-          closeReplyOverlay();
           resumeCapture();
         } else {
           pauseCapture();
@@ -1522,12 +1539,8 @@ ${contextText}`;
         return;
       }
 
-      if (isReplyOverlayOpen) {
-        closeReplyOverlay();
-        showToast("AI 예상 답변 화면을 닫았습니다.", "info");
-      } else {
-        showToast("통역 중(LIVE) 또는 잠시멈춤 상태에서 R1 1회 터치로 잠시멈춤/이어하기가 동작합니다.", "info");
-      }
+      // 4. 대화 미시작 상태에서 1회 탭 시: 즉시 통역 시작
+      startCapture();
     }
 
     async function handleR1DoubleTap() {
@@ -4844,11 +4857,11 @@ ${transcript}`;
       }
 
       const promptText = `너는 스마트 안경(Even G2) 착용자를 위한 실시간 영어 회화 코치야.
-사용자가 한국어로 말한 내용(음성 또는 텍스트)을 분석하여, 외국인에게 바로 말할 수 있는 쉬운 구어체 영어 표현 3개를 추천해줘.
+사용자가 한국어로 말한 내용(음성 또는 텍스트)을 분석하여, 외국인에게 바로 말할 수 있는 쉬운 구어체 영어 표현 4개를 추천해줘.
 
 [작성 및 번역 원칙]
 1. 영어 난이도: 중학교 수준의 기초 초보자 맞춤. 어려운 단어나 학술 문법은 배제하고 쉬운 구어체 단어와 생활 패턴 위주로 작성.
-2. 3가지 다른 표현: (1) 가장 쉽고 캐주얼한 표현, (2) 공손하고 부드러운 표현, (3) 간결한 핵심 표현.
+2. 4가지 다양한 표현: (1) 가장 쉽고 캐주얼한 표현, (2) 공손하고 부드러운 표현, (3) 간결한 핵심 표현, (4) 자연스러운 대체 표현.
 3. 한글 번역 원칙 (직독직해): 한국어 문맥에 맞춘 의역을 전면 금지하고, 영어식 어순과 단어 의미가 1:1로 매핑되는 직독직해 한글 해석을 제공할 것.
    (예: "Where is the bathroom?" -> "(어디에 있나요 화장실이?)")
 4. 출력 형식: 반드시 순수 JSON으로만 응답할 것:
@@ -4857,7 +4870,8 @@ ${transcript}`;
   "suggestions": [
     { "en": "쉬운 구어체 영어 문장 1", "ko_direct": "(직독직해 한글 1)" },
     { "en": "쉬운 구어체 영어 문장 2", "ko_direct": "(직독직해 한글 2)" },
-    { "en": "쉬운 구어체 영어 문장 3", "ko_direct": "(직독직해 한글 3)" }
+    { "en": "쉬운 구어체 영어 문장 3", "ko_direct": "(직독직해 한글 3)" },
+    { "en": "쉬운 구어체 영어 문장 4", "ko_direct": "(직독직해 한글 4)" }
   ]
 }${fallbackText ? `\n사용자 입력 텍스트: "${fallbackText}"` : ""}`;
 
@@ -4881,7 +4895,7 @@ ${transcript}`;
               contents: [{ parts }],
               generationConfig: {
                 temperature: 0.7,
-                maxOutputTokens: 400,
+                maxOutputTokens: 520,
                 responseMimeType: "application/json"
               }
             })
@@ -4905,9 +4919,9 @@ ${transcript}`;
         ptQaState.status = "answered";
         ptQaState.korean = parsed.korean || fallbackText || "한국어 음성";
 
-        // 안경 화면 포맷팅: 맨 최상단 헤더 + 3개 영어 표현 & 직독직해
+        // 안경 화면 포맷팅: 최상단 헤더 + 4개 영어 표현 & 직독직해
         const lines = ["[AI 추천 표현 · 1번: 통역 복귀]"];
-        list.slice(0, 3).forEach((item, idx) => {
+        list.slice(0, 4).forEach((item, idx) => {
           lines.push(`${idx + 1}. ${item.en}`);
           const ko = item.ko_direct.startsWith("(") ? item.ko_direct : `(${item.ko_direct})`;
           lines.push(`   ${ko}`);
@@ -4919,7 +4933,7 @@ ${transcript}`;
         if (evenBridge) {
           pushTextToEvenG2(glassesText, true, true);
         }
-        showToast("영어 표현 3개가 안경에 표시되었습니다. (R1 1번 터치 시 복귀)", "info");
+        showToast("영어 표현 4개가 안경에 표시되었습니다. (R1 1번 터치 시 복귀)", "info");
       } catch (err) {
         console.error("[PTT Gemini Error]", err);
         ptQaState.status = "answered";
@@ -4935,6 +4949,11 @@ ${transcript}`;
       ptAudioChunks = [];
       ptSpeechPeak = 0;
       ptQaState = { active: true, status: "listening", korean: "", answerText: "" };
+
+      // 통역이 실행 중이었다면 사용자 한국어 발화 충돌 방지를 위해 잠시 일시정지
+      if (isRunning && !isPaused) {
+        pauseCapture(true);
+      }
 
       // 안경 화면 맨 최상단에 마이크 입력 HUD 즉각 표출
       if (evenBridge) {
@@ -4990,8 +5009,17 @@ ${transcript}`;
         return "long_start";
       }
 
-      if (t !== undefined && t !== null && (t === L.DOUBLE_CLICK_EVENT || t === "DOUBLE_CLICK_EVENT")) return "double";
-      if (t === undefined || t === null || t === 0 || t === L.CLICK_EVENT || t === "CLICK_EVENT") {
+      if (t !== undefined && t !== null && (t === L.DOUBLE_CLICK_EVENT || t === "DOUBLE_CLICK_EVENT" || t === 3)) return "double";
+      if (
+        t === undefined ||
+        t === null ||
+        t === 0 ||
+        t === L.CLICK_EVENT ||
+        t === "CLICK_EVENT" ||
+        t === 2 ||
+        t === L.SCROLL_BOTTOM_EVENT ||
+        t === "SCROLL_BOTTOM_EVENT"
+      ) {
         // 더블클릭 직후 같이 들어오는 싱글클릭은 무시
         if (Date.now() - r1LastDoubleAt < 400) return "";
         return "single";
