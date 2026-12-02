@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.42</title>
+  <title>Even G2 Live Translate HUD v0.1.43</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.42</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.43</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -493,29 +493,22 @@
           <!-- 이븐 소리 자동 키우기 (ON/OFF) -->
           <div id="evenAgcWrap" class="mb-2 px-0.5 flex items-center justify-between gap-2">
             <div class="min-w-0">
-              <div class="text-[11px] text-slate-200">이븐 소리 자동 키우기</div>
-              <div class="text-[10px] text-slate-500">켜면 작은 목소리는 키우고, 큰 소리는 찢어지지 않게 눌러줍니다.</div>
+              <div class="text-[11px] text-slate-200">이븐 소리 자동제어</div>
+              <div class="text-[10px] text-slate-500">켜면 큰 소리를 눌러 찢어짐을 줄입니다. 기본은 꺼짐입니다.</div>
             </div>
             <button id="evenAgcToggle" type="button" class="shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-600 bg-slate-800 text-slate-300">OFF</button>
           </div>
 
-          <!-- 이븐 문장 AI 보정 (ON/OFF, 이븐 mic 전용) -->
-          <div id="evenCorrectWrap" class="mb-2 px-0.5 flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <div class="text-[11px] text-slate-200">이븐 문장 AI 보정</div>
-              <div class="text-[10px] text-slate-500">이븐 mic에서만 동작. 확정된 문장을 AI가 다듬어 안경과 기록에 반영합니다.</div>
-            </div>
-            <button id="evenCorrectToggle" type="button" class="shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-600 bg-slate-800 text-slate-300">OFF</button>
-          </div>
-
-          <!-- 이븐 mic 입력 게인 (사용자 조절) -->
-          <div id="evenGainWrap" class="mb-2.5 px-0.5">
-            <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1">
-              <span>이븐 mic 입력 게인</span>
-              <span id="evenGainLabel" class="text-emerald-400 hud-mono">x2.0</span>
-            </div>
-            <input id="evenGainRange" type="range" min="1" max="8" step="0.5" value="6" class="w-full" />
-          </div>
+                <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between">
+                  <div>
+                    <p class="text-xs text-slate-200">음성 전처리 필터 (85Hz 차단·평준화)</p>
+                    <p class="text-[10px] text-slate-500">배경 저음 제거 및 작은 목소리 보정</p>
+                  </div>
+                  <label class="relative inline-flex items-center cursor-pointer">
+                    <input id="voiceFilterToggle" type="checkbox" checked class="sr-only peer" />
+                    <div class="w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500/40 border border-slate-600 peer-checked:border-emerald-400 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-200 peer-checked:after:bg-emerald-400 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+                  </label>
+                </div>
 
           <button id="btnStartStop" type="button" class="w-full py-3 px-4 rounded-xl font-semibold text-sm bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-2">
             <svg id="btnIconPlay" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
@@ -726,17 +719,6 @@
                   <option value="instant" selected>초저지연 모드 (단어마다 즉시 갱신 · 추천)</option>
                   <option value="stable">안정화 모드 (절·문장 단위 깔끔 출력)</option>
                 </select>
-              </div>
-
-              <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between">
-                <div>
-                  <p class="text-xs text-slate-200">음성 전처리 필터 (85Hz 차단·평준화)</p>
-                  <p class="text-[10px] text-slate-500">배경 저음 제거 및 작은 목소리 보정</p>
-                </div>
-                <label class="relative inline-flex items-center cursor-pointer">
-                  <input id="voiceFilterToggle" type="checkbox" checked class="sr-only peer" />
-                  <div class="w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500/40 border border-slate-600 peer-checked:border-emerald-400 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-200 peer-checked:after:bg-emerald-400 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
-                </label>
               </div>
 
               <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between">
@@ -3249,7 +3231,6 @@ ${transcript}`;
       const now = new Date();
       const nowTs = now.getTime();
       const uttStartTs = currentUtteranceStartTs || nowTs;
-      const committedRecordsForCorrection = []; // 이븐 AI 보정용: 이번에 확정된 기록 객체들
 
       const primaryText = commitTranslated || commitOriginal;
       if (primaryText) {
@@ -3289,7 +3270,6 @@ ${transcript}`;
           };
 
           fullHistory.push(record);
-          committedRecordsForCorrection.push(record);
           if (fullHistory.length > 500) fullHistory.shift();
           if (isRunning) {
             currentSessionRecords.push(record);
@@ -3314,11 +3294,6 @@ ${transcript}`;
           g2RecentLines.shift();
         }
         pushTextToEvenG2(g2ComposeGlasses(""), true);
-        // 이븐 mic + 보정 ON일 때만 확정 문장 AI 보정 실행 (PC 모드는 호출하지 않음)
-        if (g2Block && selectedMicSource === "even" && evenCorrectOn) {
-          runEvenCorrection(commitTranslated, commitOriginal, g2Block, committedRecordsForCorrection);
-        }
-      }
       renderHudActive();
 
       if (tailTranslated || tailOriginal) {
@@ -4297,7 +4272,7 @@ ${transcript}`;
 
     // 이븐 마이크 음질 처리: 저음 잡음 제거(고역통과) → 음량 자동 조절 → 작은 잡음 감쇠 → 찌그러짐 방지 리미터
     // 음질 처리 on/off는 화면의 "이븐 소리 자동 키우기" 토글(evenAgcOn)과 연결됨
-    window.setEvenDsp = (on) => setEvenAgc(on, false);
+    window.setEvenDsp = (on) => setEvenAgc(on);
     const evenDsp = { px: 0, py: 0, gain: 1 };
     function evenDspReset() { evenDsp.px = 0; evenDsp.py = 0; evenDsp.gain = 1; }
     function evenDspProcess(raw) {
@@ -4313,7 +4288,7 @@ ${transcript}`;
       evenDsp.px = px; evenDsp.py = py;
       const rmsN = Math.sqrt(sumSq / Math.max(1, n)) / 32768;
       // 음량 자동 조절: 목표 음량 0.12, 최대 배율은 설정 슬라이더 값(기본 2)
-      const maxGain = Math.max(1, evenMicGain);
+      const maxGain = 1; // 자동제어 최대 배율 1배: 크게 키우지 않고 큰 소리만 눌러 줌
       const want = rmsN > 0.004 ? Math.min(maxGain, Math.max(1, 0.12 / rmsN)) : 1;
       evenDsp.gain += (want - evenDsp.gain) * 0.25;
       // 아주 작은 소리(잡음 구간)는 줄이되 끄지는 않음
@@ -4579,7 +4554,7 @@ ${transcript}`;
             evenMonitor(dsp.pcm, dsp.rms);
             handleAudioChunk(dsp.rms, dsp.pcm);
           } else {
-            const boosted = applyPcmGain(raw, evenMicGain);
+            const boosted = raw; // 입력 게인 없음(x1 그대로 통과)
             let sumSq = 0;
             for (let i = 0; i < n; i++) sumSq += boosted[i] * boosted[i];
             const rmsB = Math.sqrt(sumSq / Math.max(1, n)) / 32768;
@@ -4980,11 +4955,11 @@ ${transcript}`;
 
       resetAudioMeter();
       updateMainButton(true, true);
-      // 이븐 mic: 상태 문구를 남기지 않고 마지막 번역 화면을 그대로 유지
+      // 이븐 mic: 마지막 번역 화면은 유지하고 아래에 "일시정지됨" 상태 줄만 덧붙임
       if (!evenFreeze) {
         setConnectionStatus(`일시정지 중 (${getMicSourceLabel()} 유지)`, "paused");
-        pushTextToEvenG2("일시정지됨", true);
       }
+      pushTextToEvenG2(g2ComposeGlasses("[일시정지됨]"), true);
       renderHudActive();
       if (!silent) {
         showToast("통역을 잠시 멈췄습니다. 「이어하기」를 누르면 팝업 없이 바로 재개됩니다.", "info");
@@ -5309,135 +5284,23 @@ ${transcript}`;
       syncHistoryMicView();
     }
 
-    // 이븐 mic 입력 게인: PCM 16bit 샘플에 곱해 클리핑 방지 후 반환 (SDK audioPcm 수신 시 사용)
-    let evenMicGain = Math.min(8, Math.max(1, parseFloat(store.get("g2_even_gain_v2", "6")) || 6));
-    function applyPcmGain(int16, gain = evenMicGain) {
-      const out = new Int16Array(int16.length);
-      for (let i = 0; i < int16.length; i++) {
-        const v = Math.round(int16[i] * gain);
-        out[i] = v > 32767 ? 32767 : (v < -32768 ? -32768 : v);
-      }
-      return out;
-    }
-    function setEvenMicGain(v) {
-      evenMicGain = Math.min(8, Math.max(1, parseFloat(v) || 1));
-      store.set("g2_even_gain_v2", String(evenMicGain));
-      const lb = $("evenGainLabel");
-      if (lb) lb.textContent = "x" + evenMicGain.toFixed(1);
-      const rg = $("evenGainRange");
-      if (rg && parseFloat(rg.value) !== evenMicGain) rg.value = String(evenMicGain);
-    }
-    // 이븐 소리 자동 키우기 토글: ON이면 입력 게인 x4, OFF이면 x6으로 자동 설정
-    let evenAgcOn = store.get("g2_even_agc_v1", "0") === "1";
-    function setEvenAgc(on, autoGain = true) {
+    // 이븐 소리 자동제어 토글: 기본 OFF
+    let evenAgcOn = store.get("g2_even_autoctl_v2", "0") === "1";
+    function setEvenAgc(on) {
       evenAgcOn = !!on;
-      store.set("g2_even_agc_v1", evenAgcOn ? "1" : "0");
+      store.set("g2_even_autoctl_v2", evenAgcOn ? "1" : "0");
       const b = $("evenAgcToggle");
       if (b) {
         b.textContent = evenAgcOn ? "ON" : "OFF";
         b.className = "shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold border " +
           (evenAgcOn ? "border-emerald-400 bg-emerald-500/20 text-emerald-300" : "border-slate-600 bg-slate-800 text-slate-300");
       }
-      if (autoGain) setEvenMicGain(evenAgcOn ? 1.0 : 6);
     }
     function initEvenAgcUI() {
       const b = $("evenAgcToggle");
       if (!b) return;
-      setEvenAgc(evenAgcOn, false);
-      b.onclick = () => setEvenAgc(!evenAgcOn, true);
-    }
-    // 이븐 문장 AI 보정: 확정된 문장만 Gemini에 보내 명백한 인식 오류만 고침
-    // 원문은 먼저 화면에 보이고, 보정본이 제한 시간 안에 오면 안경 줄과 기록을 교체. 늦거나 실패하면 원문 유지.
-    const EVEN_CORRECT_TIMEOUT_MS = 2000;
-    async function correctEvenSentence(translated, original) {
-      const prompt = `다음은 실시간 통역 결과 한 덩어리입니다. 음성 인식이나 번역 과정에서 생긴 명백한 오류(잘못 들린 단어, 깨진 문장)만 고치세요.
-규칙:
-- 의미를 바꾸거나 새 내용을 추가하지 마세요.
-- 확신이 없으면 입력을 그대로 출력하세요.
-- 문장 개수와 줄바꿈 구조를 그대로 유지하세요.
-- 설명, 따옴표, 머리말 없이 고친 본문만 출력하세요.
-${original ? `참고용 원문(음성 인식 결과): ${original}\n` : ""}입력:
-${translated}`;
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), EVEN_CORRECT_TIMEOUT_MS);
-      try {
-        const res = await fetchWithKeyFailover(
-          (k) => `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(k)}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: ctrl.signal,
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { temperature: 0.1, maxOutputTokens: 400 }
-            })
-          }
-        );
-        if (!res.ok) return null;
-        const data = await res.json();
-        let out = (data?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
-        out = out.replace(/^["'“”‘’]+|["'“”‘’]+$/g, "").trim();
-        // 안전 장치: 빈 응답이거나 입력보다 지나치게 길어진 응답은 버림
-        if (!out || out.length > translated.length * 2 + 20) return null;
-        return out;
-      } catch (e) {
-        return null; // 시간 초과/네트워크 오류 → 원문 유지
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-    async function runEvenCorrection(translated, original, oldBlock, records) {
-      const fixed = await correctEvenSentence(translated, original);
-      // 응답 대기 중에 모드가 바뀌었거나 보정이 꺼졌으면 무시
-      if (!fixed || fixed === translated) return;
-      if (selectedMicSource !== "even" || !evenCorrectOn) return;
-
-      // 1) 안경: 같은 문장 줄을 찾아 교체
-      const idx = g2RecentLines.indexOf(oldBlock);
-      const newBlock = g2BlockFromPair(fixed, original);
-      if (idx !== -1 && newBlock) {
-        g2RecentLines[idx] = newBlock;
-        if (!isReplyOverlayOpen) {
-          pushTextToEvenG2(g2ComposeGlasses(g2BlockFromPair(currentTranslated, currentOriginal)), false);
-        }
-      }
-
-      // 2) 기록: 문장 개수가 같을 때만 문장별로 교체 (아니면 기록은 원문 유지)
-      const fixedSentences = splitIntoSentences(fixed);
-      if (records && records.length && fixedSentences.length === records.length) {
-        records.forEach((r, i) => {
-          r.text = fixedSentences[i];
-          r.corrected = true;
-        });
-        saveHistorySessions();
-        renderPhoneHistory();
-      }
-    }
-
-    // 이븐 문장 AI 보정 토글: 기본 OFF, 이븐 mic 전용 (PC 모드에는 영향 없음)
-    let evenCorrectOn = store.get("g2_even_correct_v1", "0") === "1";
-    function setEvenCorrect(on) {
-      evenCorrectOn = !!on;
-      store.set("g2_even_correct_v1", evenCorrectOn ? "1" : "0");
-      const b = $("evenCorrectToggle");
-      if (b) {
-        b.textContent = evenCorrectOn ? "ON" : "OFF";
-        b.className = "shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold border " +
-          (evenCorrectOn ? "border-emerald-400 bg-emerald-500/20 text-emerald-300" : "border-slate-600 bg-slate-800 text-slate-300");
-      }
-    }
-    function initEvenCorrectUI() {
-      const b = $("evenCorrectToggle");
-      if (!b) return;
-      setEvenCorrect(evenCorrectOn);
-      b.onclick = () => setEvenCorrect(!evenCorrectOn);
-    }
-    function initEvenGainUI() {
-      const r = $("evenGainRange");
-      if (!r) return;
-      r.value = String(evenMicGain);
-      setEvenMicGain(evenMicGain);
-      r.oninput = () => setEvenMicGain(r.value);
+      setEvenAgc(evenAgcOn);
+      b.onclick = () => setEvenAgc(!evenAgcOn);
     }
 
     function switchMicSource(nextSource, notifyEven = true) {
@@ -5713,7 +5576,7 @@ ${translated}`;
       applySubLayoutUI(false);
 
       $("stabilitySelect").value = store.get("g2_stability_v3", "instant");
-      $("voiceFilterToggle").checked = store.get("g2_voice_filter", "true") === "true";
+      $("voiceFilterToggle").checked = store.get("g2_voice_filter_v2", "true") === "true";
       $("correctionToggle").checked = store.get("g2_correction", "false") === "true";
 
       const savedGateVal = store.get("g2_gate_val_v3", "3.0");
@@ -5888,9 +5751,7 @@ ${translated}`;
     if ($("btnMicUser")) $("btnMicUser").onclick = () => switchMicSource("mic", false);
     if ($("btnMicPc")) $("btnMicPc").onclick = () => switchMicSource("pc", false);
     if ($("btnMicEven")) $("btnMicEven").onclick = () => switchMicSource("even", true);
-    initEvenGainUI();
     initEvenAgcUI();
-    initEvenCorrectUI();
     if ($("btnHistMicEven")) {
       $("btnHistMicEven").onclick = () => {
         histActiveSource = "even";
@@ -6091,7 +5952,7 @@ ${translated}`;
     };
 
     $("voiceFilterToggle").onchange = () => {
-      store.set("g2_voice_filter", $("voiceFilterToggle").checked);
+      store.set("g2_voice_filter_v2", $("voiceFilterToggle").checked);
       rebuildAudioGraph();
     };
 
