@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.37</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.38</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -497,6 +497,15 @@
               <div class="text-[10px] text-slate-500">켜면 작은 목소리는 키우고, 큰 소리는 찢어지지 않게 눌러줍니다.</div>
             </div>
             <button id="evenAgcToggle" type="button" class="shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-600 bg-slate-800 text-slate-300">OFF</button>
+          </div>
+
+          <!-- 이븐 문장 AI 보정 (ON/OFF, 이븐 mic 전용) -->
+          <div id="evenCorrectWrap" class="mb-2 px-0.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-[11px] text-slate-200">이븐 문장 AI 보정</div>
+              <div class="text-[10px] text-slate-500">이븐 mic에서만 동작. 확정된 문장을 AI가 다듬어 안경과 기록에 반영합니다.</div>
+            </div>
+            <button id="evenCorrectToggle" type="button" class="shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-600 bg-slate-800 text-slate-300">OFF</button>
           </div>
 
           <!-- 이븐 mic 입력 게인 (사용자 조절) -->
@@ -3240,6 +3249,7 @@ ${transcript}`;
       const now = new Date();
       const nowTs = now.getTime();
       const uttStartTs = currentUtteranceStartTs || nowTs;
+      const committedRecordsForCorrection = []; // 이븐 AI 보정용: 이번에 확정된 기록 객체들
 
       const primaryText = commitTranslated || commitOriginal;
       if (primaryText) {
@@ -3279,6 +3289,7 @@ ${transcript}`;
           };
 
           fullHistory.push(record);
+          committedRecordsForCorrection.push(record);
           if (fullHistory.length > 500) fullHistory.shift();
           if (isRunning) {
             currentSessionRecords.push(record);
@@ -3296,8 +3307,17 @@ ${transcript}`;
       if (commitTranslated) {
         const g2Block = g2BlockFromPair(commitTranslated, commitOriginal);
         if (g2Block) g2RecentLines.push(g2Block);
-        if (g2RecentLines.length > 5) g2RecentLines.shift();
+        if (selectedMicSource === "even") {
+          // 이븐 mic: 줄 수 제한 없이 전부 보관 (화면 넘침은 안경 동작에 맡김, 메모리 보호용 상한만 둠)
+          if (g2RecentLines.length > 300) g2RecentLines.shift();
+        } else if (g2RecentLines.length > 5) {
+          g2RecentLines.shift();
+        }
         pushTextToEvenG2(g2ComposeGlasses(""), true);
+        // 이븐 mic + 보정 ON일 때만 확정 문장 AI 보정 실행 (PC 모드는 호출하지 않음)
+        if (g2Block && selectedMicSource === "even" && evenCorrectOn) {
+          runEvenCorrection(commitTranslated, commitOriginal, g2Block, committedRecordsForCorrection);
+        }
       }
       renderHudActive();
 
@@ -4236,23 +4256,14 @@ ${transcript}`;
     let evenEventBound = false;
 
     // G2 안경 화면(녹색 MicroLED, 2~3줄) 규격 맞춤 포맷터
-    const G2_MAX_LINES = 6;
-    const G2_MAX_CHARS = 200;
+    // (v0.1.38) G2_MAX_LINES / G2_MAX_CHARS 제한 제거: 이븐 안경 스크롤 사용
     function formatForEvenG2(rawText) {
       if (!rawText) return "";
       const text = String(rawText).replace(/\r\n/g, "\n").trim();
       if (!text) return "";
+      // 줄 수/글자 수 제한 없음: 안경 화면의 자체 스크롤에 맡김 (빈 줄만 정리)
       const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
-      // 최근 G2_MAX_LINES줄까지 표시
-      let out = lines.slice(-G2_MAX_LINES).join("\n");
-      if (out.length > G2_MAX_CHARS) {
-        // 앞쪽을 자르되 단어(공백/줄바꿈) 경계에서 자르고 "…" 표시
-        const cut = out.length - G2_MAX_CHARS;
-        const m = /\s/.exec(out.slice(cut));
-        const start = m ? cut + m.index + 1 : cut;
-        out = "\u2026" + out.slice(start);
-      }
-      return out;
+      return lines.join("\n");
     }
 
     // 이븐 마이크 음질 처리: 저음 잡음 제거(고역통과) → 음량 자동 조절 → 작은 잡음 감쇠 → 찌그러짐 방지 리미터
@@ -5301,6 +5312,92 @@ ${transcript}`;
       setEvenAgc(evenAgcOn, false);
       b.onclick = () => setEvenAgc(!evenAgcOn, true);
     }
+    // 이븐 문장 AI 보정: 확정된 문장만 Gemini에 보내 명백한 인식 오류만 고침
+    // 원문은 먼저 화면에 보이고, 보정본이 제한 시간 안에 오면 안경 줄과 기록을 교체. 늦거나 실패하면 원문 유지.
+    const EVEN_CORRECT_TIMEOUT_MS = 2000;
+    async function correctEvenSentence(translated, original) {
+      const prompt = `다음은 실시간 통역 결과 한 덩어리입니다. 음성 인식이나 번역 과정에서 생긴 명백한 오류(잘못 들린 단어, 깨진 문장)만 고치세요.
+규칙:
+- 의미를 바꾸거나 새 내용을 추가하지 마세요.
+- 확신이 없으면 입력을 그대로 출력하세요.
+- 문장 개수와 줄바꿈 구조를 그대로 유지하세요.
+- 설명, 따옴표, 머리말 없이 고친 본문만 출력하세요.
+${original ? `참고용 원문(음성 인식 결과): ${original}\n` : ""}입력:
+${translated}`;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), EVEN_CORRECT_TIMEOUT_MS);
+      try {
+        const res = await fetchWithKeyFailover(
+          (k) => `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(k)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: ctrl.signal,
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { temperature: 0.1, maxOutputTokens: 400 }
+            })
+          }
+        );
+        if (!res.ok) return null;
+        const data = await res.json();
+        let out = (data?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
+        out = out.replace(/^["'“”‘’]+|["'“”‘’]+$/g, "").trim();
+        // 안전 장치: 빈 응답이거나 입력보다 지나치게 길어진 응답은 버림
+        if (!out || out.length > translated.length * 2 + 20) return null;
+        return out;
+      } catch (e) {
+        return null; // 시간 초과/네트워크 오류 → 원문 유지
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    async function runEvenCorrection(translated, original, oldBlock, records) {
+      const fixed = await correctEvenSentence(translated, original);
+      // 응답 대기 중에 모드가 바뀌었거나 보정이 꺼졌으면 무시
+      if (!fixed || fixed === translated) return;
+      if (selectedMicSource !== "even" || !evenCorrectOn) return;
+
+      // 1) 안경: 같은 문장 줄을 찾아 교체
+      const idx = g2RecentLines.indexOf(oldBlock);
+      const newBlock = g2BlockFromPair(fixed, original);
+      if (idx !== -1 && newBlock) {
+        g2RecentLines[idx] = newBlock;
+        if (!isReplyOverlayOpen) {
+          pushTextToEvenG2(g2ComposeGlasses(g2BlockFromPair(currentTranslated, currentOriginal)), false);
+        }
+      }
+
+      // 2) 기록: 문장 개수가 같을 때만 문장별로 교체 (아니면 기록은 원문 유지)
+      const fixedSentences = splitIntoSentences(fixed);
+      if (records && records.length && fixedSentences.length === records.length) {
+        records.forEach((r, i) => {
+          r.text = fixedSentences[i];
+          r.corrected = true;
+        });
+        saveHistorySessions();
+        renderPhoneHistory();
+      }
+    }
+
+    // 이븐 문장 AI 보정 토글: 기본 OFF, 이븐 mic 전용 (PC 모드에는 영향 없음)
+    let evenCorrectOn = store.get("g2_even_correct_v1", "0") === "1";
+    function setEvenCorrect(on) {
+      evenCorrectOn = !!on;
+      store.set("g2_even_correct_v1", evenCorrectOn ? "1" : "0");
+      const b = $("evenCorrectToggle");
+      if (b) {
+        b.textContent = evenCorrectOn ? "ON" : "OFF";
+        b.className = "shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold border " +
+          (evenCorrectOn ? "border-emerald-400 bg-emerald-500/20 text-emerald-300" : "border-slate-600 bg-slate-800 text-slate-300");
+      }
+    }
+    function initEvenCorrectUI() {
+      const b = $("evenCorrectToggle");
+      if (!b) return;
+      setEvenCorrect(evenCorrectOn);
+      b.onclick = () => setEvenCorrect(!evenCorrectOn);
+    }
     function initEvenGainUI() {
       const r = $("evenGainRange");
       if (!r) return;
@@ -5758,6 +5855,7 @@ ${transcript}`;
     if ($("btnMicEven")) $("btnMicEven").onclick = () => switchMicSource("even", true);
     initEvenGainUI();
     initEvenAgcUI();
+    initEvenCorrectUI();
     if ($("btnHistMicEven")) {
       $("btnHistMicEven").onclick = () => {
         histActiveSource = "even";
