@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.45</title>
+  <title>Even G2 Live Translate HUD v0.1.46</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.45</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.46</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -510,6 +510,30 @@
             </label>
           </div>
 
+          <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between">
+            <div>
+              <p class="text-xs text-slate-200">문장 보정 (STT 오류 자동 수정)</p>
+              <p class="text-[10px] text-slate-500">2단계 모드 전용 · 번역과 같은 요청에서 처리해 지연이 거의 없음</p>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input id="correctionToggle" type="checkbox" class="sr-only peer" />
+              <div class="w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500/40 border border-slate-600 peer-checked:border-emerald-400 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-200 peer-checked:after:bg-emerald-400 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+            </label>
+          </div>
+
+          <div class="pt-2 border-t border-slate-800/80 space-y-2">
+            <div>
+              <p class="text-xs text-slate-200">무음 기준선 (이 값보다 작은 소리는 무음 처리)</p>
+              <p class="text-[10px] text-slate-500">낮추면 먼 목소리가 잘 잡히고 토큰 사용이 늘어납니다</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" id="gateDownBtn" class="flex-1 py-1.5 rounded-xl border border-slate-700/80 text-slate-200 text-base font-medium active:bg-emerald-500/20">−</button>
+              <span id="gateVal" class="hud-mono text-sky-400 text-base w-14 text-center">3%</span>
+              <button type="button" id="gateUpBtn" class="flex-1 py-1.5 rounded-xl border border-slate-700/80 text-slate-200 text-base font-medium active:bg-emerald-500/20">+</button>
+            </div>
+            <input id="gateRange" type="hidden" value="3" />
+          </div>
+
           <!-- 통역 시작 / 제어 컨트롤 (상단 구분선 적용) -->
           <div class="mt-3 pt-3 border-t border-slate-800/80">
             <button id="btnStartStop" type="button" class="w-full py-3 px-4 rounded-xl font-semibold text-sm bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-2">
@@ -724,29 +748,6 @@
                 </select>
               </div>
 
-              <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between">
-                <div>
-                  <p class="text-xs text-slate-200">문장 보정 (STT 오류 자동 수정)</p>
-                  <p class="text-[10px] text-slate-500">2단계 모드 전용 · 번역과 같은 요청에서 처리해 지연이 거의 없음</p>
-                </div>
-                <label class="relative inline-flex items-center cursor-pointer">
-                  <input id="correctionToggle" type="checkbox" class="sr-only peer" />
-                  <div class="w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500/40 border border-slate-600 peer-checked:border-emerald-400 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-200 peer-checked:after:bg-emerald-400 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
-                </label>
-              </div>
-
-              <div class="pt-2 border-t border-slate-800/80 space-y-2">
-                <div>
-                  <p class="text-xs text-slate-200">무음 기준선 (이 값보다 작은 소리는 무음 처리)</p>
-                  <p class="text-[10px] text-slate-500">낮추면 먼 목소리가 잘 잡히고 토큰 사용이 늘어납니다</p>
-                </div>
-                <div class="flex items-center gap-2">
-                  <button type="button" id="gateDownBtn" class="flex-1 py-1.5 rounded-xl border border-slate-700/80 text-slate-200 text-base font-medium active:bg-emerald-500/20">−</button>
-                  <span id="gateVal" class="hud-mono text-sky-400 text-base w-14 text-center">3%</span>
-                  <button type="button" id="gateUpBtn" class="flex-1 py-1.5 rounded-xl border border-slate-700/80 text-slate-200 text-base font-medium active:bg-emerald-500/20">+</button>
-                </div>
-                <input id="gateRange" type="hidden" value="3" />
-              </div>
             </div>
 
             <!-- Even G2 HUD 디스플레이 설정 카드 -->
