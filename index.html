@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.41</title>
+  <title>Even G2 Live Translate HUD v0.1.42</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.41</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.42</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -5718,7 +5718,7 @@ ${translated}`;
 
       const savedGateVal = store.get("g2_gate_val_v3", "3.0");
       // 저장값(예: 0.8, 3.0)을 1~5 선택지 중 가장 가까운 값으로 맞춤
-      const gateOptions = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+      const gateOptions = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
       const savedParsed = parseFloat(savedGateVal);
       const savedNum = Number.isNaN(savedParsed) ? 3 : savedParsed;
       const gateSnap = gateOptions.reduce((a, b) => (Math.abs(b - savedNum) < Math.abs(a - savedNum) ? b : a));
@@ -6100,8 +6100,14 @@ ${translated}`;
       $("gateVal").textContent = `${v}%`;
       store.set("g2_gate_val_v3", String(v));
     };
-    $("gateDownBtn").onclick = () => setGate(Math.max(0, parseFloat($("gateRange").value) - 0.5));
-    $("gateUpBtn").onclick = () => setGate(Math.min(5, parseFloat($("gateRange").value) + 0.5));
+    // 증감 규칙: 1% 미만은 0.1 단위, 1% 이상은 0.5 단위 (소수 오차 방지를 위해 소수 첫째 자리 반올림)
+    const gateStep = (cur, dir) => {
+      const c = Math.round(cur * 10) / 10;
+      const n = dir < 0 ? (c <= 1 ? c - 0.1 : c - 0.5) : (c < 1 ? c + 0.1 : c + 0.5);
+      return Math.round(Math.min(5, Math.max(0, n)) * 10) / 10;
+    };
+    $("gateDownBtn").onclick = () => setGate(gateStep(parseFloat($("gateRange").value), -1));
+    $("gateUpBtn").onclick = () => setGate(gateStep(parseFloat($("gateRange").value), 1));
 
     $("fontSizeRange").oninput = () => {
       const v = $("fontSizeRange").value;
