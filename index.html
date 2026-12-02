@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.51</title>
+  <title>Even G2 Live Translate HUD v0.1.52</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.51</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.52</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1968,7 +1968,7 @@ ${contextText}`;
     }
 
     // 문장 보정 토글 (모드 B 번역 프롬프트에 보정 지시를 덧붙임. 추가 API 호출 없음)
-    const CORRECTION_PREFIX = "The input is a speech-recognition transcript and may contain errors. First infer the speaker's intended sentence, then translate that intended sentence. Fix only obvious STT errors (similar-sounding syllables, broken spacing, missing particles, duplicated words; e.g. '아늉하세요' -> '안녕하세요'). Do not change the meaning or add information. If you are unsure about a word, translate it as heard. If the input is only filler or noise, return nothing.\n\n";
+    const CORRECTION_PREFIX = "The input is a speech-recognition transcript and may contain errors. First infer the speaker's intended sentence, then translate that intended sentence. Fix only obvious STT errors: similar-sounding syllables, broken spacing, missing particles, duplicated words. Examples: '아늉하세요' -> '안녕하세요'; '회으실 일정 확인해주세요' -> '회의실 일정 확인해주세요'; '내일 만나 요' -> '내일 만나요'. A sentence that already sounds correct must NOT be changed. Do not change the meaning or add information. If you are unsure about a word, translate it as heard. If the input is only filler or noise, return nothing.";
 
     function isCorrectionEnabled() {
       return Boolean($("correctionToggle") && $("correctionToggle").checked);
@@ -1980,7 +1980,7 @@ ${contextText}`;
       }
 
       const recentContext = fullHistory
-        .slice(-3)
+        .slice(isCorrectionEnabled() ? -5 : -3)
         .map((h) => (h.orig ? `${h.orig} -> ${h.text}` : h.text))
         .join("\n");
 
