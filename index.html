@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.52</title>
+  <title>Even G2 Live Translate HUD v0.1.53</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.52</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.53</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -5822,7 +5822,7 @@ ${transcript}`;
     }
 
     function renderApiKeyChips() {
-      const hk = $("headerKeyCount"); if (hk) hk.textContent = `(${getApiKeys().length})`;
+      updateApiKeyHeaderBadge();
       const container = $("apiKeyChips");
       const badge = $("apiKeyCountBadge");
       if (!container) return;
@@ -5939,13 +5939,19 @@ ${transcript}`;
       return true;
     }
 
+    let lastApiKeyUsage = { no: 0, total: 0 };
+
     function getNextApiKey(purpose = "general") {
       const keys = getApiKeys();
       if (keys.length === 0) {
         const fallback = ($("apiKeyInput") ? $("apiKeyInput").value : "").trim();
+        lastApiKeyUsage = { no: 0, total: 0 };
+        updateApiKeyHeaderBadge();
         return fallback;
       }
       if (keys.length === 1) {
+        lastApiKeyUsage = { no: 1, total: 1 };
+        updateApiKeyHeaderBadge();
         return keys[0];
       }
 
@@ -5955,7 +5961,28 @@ ${transcript}`;
 
       const selected = pool[currentApiKeyIndex % pool.length];
       currentApiKeyIndex = (currentApiKeyIndex + 1) % pool.length;
+
+      // 전체 등록 목록 기준 번호 (쿨다운으로 풀이 줄어도 번호는 등록 순서 그대로)
+      lastApiKeyUsage = { no: keys.indexOf(selected) + 1, total: keys.length };
+      updateApiKeyHeaderBadge();
       return selected;
+    }
+
+    function getApiKeyUsageLabel() {
+      if (!lastApiKeyUsage.total) return "API";
+      return `API(${lastApiKeyUsage.no}/${lastApiKeyUsage.total})`;
+    }
+
+    function updateApiKeyHeaderBadge() {
+      const hk = $("headerKeyCount");
+      if (!hk) return;
+      const total = getApiKeys().length;
+      // 사용 기록이 있고 번호가 현재 등록 개수 안에 있을 때만 n/total 표시
+      if (lastApiKeyUsage.total > 0 && lastApiKeyUsage.no <= total) {
+        hk.textContent = `(${lastApiKeyUsage.no}/${total})`;
+      } else {
+        hk.textContent = `(${total})`;
+      }
     }
 
     async function fetchWithKeyFailover(urlBuilder, options = {}, maxRetries = 0) {
