@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.49</title>
+  <title>Even G2 Live Translate HUD v0.1.50</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.49</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.50</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1502,17 +1502,15 @@ ${contextText}`;
         .slice(0, 3);
     }
 
-    async function forceReturnToTranslation() {
-      console.log("[ReturnToTranslation] Forcing return to live translation mode...");
+    function forceReturnToTranslation() {
+      console.log("[ReturnToTranslation] state before", { running: isRunning, paused: isPaused, pt: ptQaState.active, reply: isReplyOverlayOpen });
 
-      // 1. AI 추천 표현 모드 완전 리셋
+      // 1) AI 상태 초기화 (동기)
       ptQaState.active = false;
       ptQaState.status = "idle";
       ptQaState.korean = "";
       ptQaState.answerText = "";
-      stopPtMicMeter();
-
-      // 2. AI 예상 답변 오버레이 완전 리셋
+      try { stopPtMicMeter(); } catch (e) {}
       if (replyAbortController) {
         try { replyAbortController.abort(); } catch (e) {}
         replyAbortController = null;
@@ -1524,26 +1522,7 @@ ${contextText}`;
       if (loading) loading.classList.add("hidden");
       if (overlay) overlay.classList.add("hidden");
 
-      // 3. 안경 화면 즉각 강제 덮어쓰기 (AI 화면을 지우고 실시간 통역 대기/자막 표출)
-      const returnHudText = (currentTranslated && currentTranslated.trim())
-        ? currentTranslated
-        : (stableBuffer && stableBuffer.trim())
-        ? stableBuffer
-        : "[실시간 통역]\n상대방의 음성을 듣고 있습니다...";
-
-      if (evenBridge) {
-        pushTextToEvenG2(returnHudText, true, true);
-        if (selectedMicSource === "even" && !evenAudioActive && window.EvenSDK) {
-          try {
-            await evenBridge.audioControl(true, window.EvenSDK.AudioInputSource.Glasses);
-            evenAudioActive = true;
-          } catch (e) {
-            console.warn("audioControl 재활성화 실패:", e);
-          }
-        }
-      }
-
-      // 4. 통역 엔진 상태 강제 가동
+      // 2) 통역 엔진 재개 (동기 분기, await 없음)
       if (isRunning) {
         isPaused = false;
         reconnectAttempts = 0;
@@ -1551,11 +1530,9 @@ ${contextText}`;
         lastVoiceTs = 0;
         preRoll = [];
         updateMainButton(true, false);
-
         const isDualBidi = (activeEngineMode === "live-translate" && isBidiPairMode(activeTargetLang));
         const primaryOpen = isWsReady && ws && ws.readyState === WebSocket.OPEN;
         const secondaryOpen = !isDualBidi || (isWsSecondaryReady && wsSecondary && wsSecondary.readyState === WebSocket.OPEN);
-
         if (!primaryOpen || !secondaryOpen) {
           setConnectionStatus("세션 재연결 중...", "connecting");
           openWebSocketSessions();
@@ -1564,10 +1541,27 @@ ${contextText}`;
         }
         renderHudActive();
       } else {
-        await startCapture();
+        startCapture().catch((e) => {
+          console.error("[ReturnToTranslation] startCapture 실패", e);
+          showToast("통역 시작 실패: " + (e && e.message ? e.message : e), "error");
+        });
       }
-
       updateR1FooterGuide();
+
+      // 3) 안경 화면 덮어쓰기 / 오디오 재활성화는 뒤에서 비동기 처리 (실패해도 통역 복귀를 막지 않음)
+      const returnHudText = (currentTranslated && currentTranslated.trim())
+        ? currentTranslated
+        : (stableBuffer && stableBuffer.trim())
+        ? stableBuffer
+        : "[실시간 통역]\n상대방의 음성을 듣고 있습니다...";
+      if (evenBridge) {
+        Promise.resolve(pushTextToEvenG2(returnHudText, true, true)).catch((e) => console.warn("안경 복귀 전송 실패:", e));
+        if (selectedMicSource === "even" && !evenAudioActive && window.EvenSDK) {
+          evenBridge.audioControl(true, window.EvenSDK.AudioInputSource.Glasses)
+            .then(() => { evenAudioActive = true; })
+            .catch((e) => console.warn("audioControl 재활성화 실패:", e));
+        }
+      }
       showToast("실시간 통역 모드로 복귀했습니다.", "info");
     }
 
@@ -4490,6 +4484,7 @@ ${transcript}`;
           evenG2ThrottleTimer = null;
         }
         await flushEvenG2Text();
+        if (evenG2PendingText !== null) setTimeout(() => flushEvenG2Text(), 200);
         return;
       }
 
@@ -4625,6 +4620,7 @@ ${transcript}`;
         if (!evenEventBound) evenBridge.onEvenHubEvent((ev) => {
           // R1 링 터치(싱글/더블) → 잠시멈춤·이어하기 / AI 예상 답변
           const r1Kind = getGlassesR1Kind(ev);
+          r1DebugLog(ev, r1Kind);
           if (r1Kind) { handleGlassesR1(r1Kind); return; }
           // 요약 모드: 안경 스와이프(textEvent 스크롤)로 1줄씩 이동
           if (summaryMode && ev && ev.textEvent) {
@@ -5036,6 +5032,30 @@ ${transcript}`;
 
     // 스와이프 방향 판별: 쓸어내리기(SCROLL_BOTTOM) = 다음 / 쓸어올리기(SCROLL_TOP) = 이전
     // 안경 R1 링 이벤트 판정: 롱프레스(누름/뗌), 더블클릭, 싱글클릭
+    function r1DebugLog(ev, kind) {
+      try {
+        const sys = ev && ev.sysEvent;
+        const txt = ev && ev.textEvent;
+        const src = sys || txt || null;
+        if (!src) {
+          if (ev && !ev.audioEvent) console.log("[R1 Unknown shape]", Object.keys(ev || {}));
+          return;
+        }
+        const t = src.eventType;
+        const info = { kind: kind || "ignored", type: t === undefined ? "undef" : t, sys: !!sys, text: !!txt, running: isRunning, paused: isPaused, pt: ptQaState.active, reply: isReplyOverlayOpen, summary: summaryMode };
+        console.log("[R1 Event]", JSON.stringify(info));
+        if (kind) showToast("R1 " + kind + " / type=" + info.type + " / run=" + isRunning + " pause=" + isPaused + " ai=" + (ptQaState.active || isReplyOverlayOpen), "info");
+      } catch (e) {}
+    }
+    function r1SafeCall(fn, label) {
+      try {
+        const r = fn();
+        if (r && typeof r.catch === "function") r.catch((e) => { console.error("[R1 " + label + "]", e); showToast("R1 처리 오류: " + (e && e.message ? e.message : e), "error"); });
+      } catch (e) {
+        console.error("[R1 " + label + "]", e);
+        showToast("R1 처리 오류: " + (e && e.message ? e.message : e), "error");
+      }
+    }
     let r1LastDoubleAt = 0;
     function getGlassesR1Kind(ev) {
       const src = (ev && (ev.sysEvent || ev.textEvent)) || null;
@@ -5065,6 +5085,7 @@ ${transcript}`;
       ) {
         // 더블클릭 직후 같이 들어오는 싱글클릭은 무시
         if (Date.now() - r1LastDoubleAt < 400) return "";
+        if (summaryMode && t !== undefined && t !== null && (t === 2 || t === "SCROLL_BOTTOM_EVENT" || t === L.SCROLL_BOTTOM_EVENT)) return "";
         return "single";
       }
       return "";
@@ -5083,7 +5104,7 @@ ${transcript}`;
       } else if (kind === "single") {
         clearTimeout(r1GlassTimer);
         r1GlassTimer = null;
-        handleR1SingleTap();
+        r1SafeCall(handleR1SingleTap, "single");
       }
     }
 
