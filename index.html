@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.56</title>
+  <title>Even G2 Live Translate HUD v0.1.57</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -260,7 +260,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.56</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.57</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -4901,16 +4901,16 @@ ${transcript}`;
 [작성 및 번역 원칙]
 1. 영어 난이도: 중학교 수준의 기초 초보자 맞춤. 어려운 단어나 학술 문법은 배제하고 쉬운 구어체 단어와 생활 패턴 위주로 작성.
 2. 4가지 다양한 표현: (1) 가장 쉽고 캐주얼한 표현, (2) 공손하고 부드러운 표현, (3) 간결한 핵심 표현, (4) 자연스러운 대체 표현.
-3. 한글 번역 원칙 (직독직해): 한국어 문맥에 맞춘 의역을 전면 금지하고, 영어식 어순과 단어 의미가 1:1로 매핑되는 직독직해 한글 해석을 제공할 것.
-   (예: "Where is the bathroom?" -> "(어디에 있나요 화장실이?)")
+3. 한글 번역 원칙 (자연스러운 한국어): 각 영어 문장의 뜻을 한국 사람이 실제로 쓰는 자연스러운 한국어 문장으로 번역할 것. 직역투나 어순 그대로의 번역은 피하고, 짧고 부드럽게 쓸 것.
+   (예: "Where is the bathroom?" -> "화장실이 어디에 있어요?")
 4. 출력 형식: 반드시 순수 JSON으로만 응답할 것:
 {
   "korean": "인식한 한국어 요약",
   "suggestions": [
-    { "en": "쉬운 구어체 영어 문장 1", "ko_direct": "(직독직해 한글 1)" },
-    { "en": "쉬운 구어체 영어 문장 2", "ko_direct": "(직독직해 한글 2)" },
-    { "en": "쉬운 구어체 영어 문장 3", "ko_direct": "(직독직해 한글 3)" },
-    { "en": "쉬운 구어체 영어 문장 4", "ko_direct": "(직독직해 한글 4)" }
+    { "en": "쉬운 구어체 영어 문장 1", "ko_natural": "(자연스러운 한국어 1)" },
+    { "en": "쉬운 구어체 영어 문장 2", "ko_natural": "(자연스러운 한국어 2)" },
+    { "en": "쉬운 구어체 영어 문장 3", "ko_natural": "(자연스러운 한국어 3)" },
+    { "en": "쉬운 구어체 영어 문장 4", "ko_natural": "(자연스러운 한국어 4)" }
   ]
 }${fallbackText ? `\n사용자 입력 텍스트: "${fallbackText}"` : ""}`;
 
@@ -4962,7 +4962,8 @@ ${transcript}`;
         const lines = ["[AI 추천 표현 · 1번: 통역 복귀]"];
         list.slice(0, 4).forEach((item, idx) => {
           lines.push(`${idx + 1}. ${item.en}`);
-          const ko = item.ko_direct.startsWith("(") ? item.ko_direct : `(${item.ko_direct})`;
+          const koRaw = String(item.ko_natural || item.ko_direct || "").trim();
+          const ko = koRaw.startsWith("(") ? koRaw : `(${koRaw})`;
           lines.push(`   ${ko}`);
         });
 
