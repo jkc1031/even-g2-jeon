@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.57</title>
+  <title>Even G2 Live Translate HUD v0.1.58</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
+    .key-masked { -webkit-text-security: disc; text-security: disc; }
     :root {
       --g2-green: #3dff7f;
       --g2-green-dim: rgba(61, 255, 127, 0.48);
@@ -260,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.57</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.58</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -983,9 +984,9 @@
                 </div>
                 <div class="flex items-center gap-1.5">
                   <div class="relative flex-1">
-                    <input id="apiKeyInput" type="password" placeholder="API 키 입력 (AIza..., AQ....)" autocomplete="off"
-                      class="w-full bg-[#0e1118] border border-slate-700/80 focus:border-emerald-400 rounded-xl px-3 py-2 pr-12 text-xs text-slate-100 outline-none transition" />
-                    <button id="btnToggleKey" type="button" class="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-slate-400 hover:text-slate-200 px-1.5 py-0.5 rounded">
+                    <textarea id="apiKeyInput" rows="3" spellcheck="false" autocomplete="off" placeholder="API 키를 여러 개 붙여넣을 수 있습니다. 줄바꿈, 쉼표, 공백으로 구분 (AIza..., AQ...)"
+                      class="key-masked w-full bg-[#0e1118] border border-slate-700/80 focus:border-emerald-400 rounded-xl px-3 py-2 pr-12 text-xs text-slate-100 outline-none transition resize-y font-mono"></textarea>
+                    <button id="btnToggleKey" type="button" class="absolute right-2 top-2 text-[11px] text-slate-400 hover:text-slate-200 px-1.5 py-0.5 rounded">
                       보기
                     </button>
                   </div>
@@ -998,7 +999,7 @@
                 <div id="apiKeyListContainer" class="mt-2 space-y-1.5">
                   <div id="apiKeyChips" class="flex flex-col gap-1.5 max-h-[68px] overflow-y-auto pr-0.5"></div>
                   <p id="apiKeyListHint" class="text-[10px] text-slate-500 leading-snug">
-                    등록된 키들이 요청마다 번갈아 분산 사용(Round-Robin)됩니다.
+                    등록된 키들이 요청마다 번갈아 분산 사용(Round-Robin)됩니다. 입력창은 Enter로 줄바꿈하고, 추가는 + 추가 버튼으로 합니다.
                   </p>
                 </div>
               </div>
@@ -1590,7 +1591,7 @@ ${contextText}`;
 
 
     async function handleR1DoubleTap() {
-      const apiKey = (activeKey || $("apiKeyInput").value || "").trim();
+      const apiKey = (activeKey || getFallbackKeyFromInput() || "").trim();
       if (!apiKey) {
         showToast("AI 예상 답변을 생성하려면 먼저 Gemini API 키를 입력하세요.", "warn");
         $("apiKeyInput").focus();
@@ -2862,7 +2863,7 @@ ${contextText}`;
       const sess = getSessionById(sessionId);
       if (!sess || !sess.records || sess.records.length === 0) return;
 
-      const apiKey = (activeKey || $("apiKeyInput").value || "").trim();
+      const apiKey = (activeKey || getFallbackKeyFromInput() || "").trim();
       if (!apiKey) {
         showToast("AI 요약을 생성하려면 먼저 설정 탭에서 Gemini API 키를 입력하세요.", "warn");
         return;
@@ -4877,7 +4878,7 @@ ${transcript}`;
     }
 
     async function askGeminiForKoreanToEnglish(audioChunks, fallbackText = "") {
-      const apiKey = (activeKey || $("apiKeyInput")?.value || "").trim();
+      const apiKey = (activeKey || getFallbackKeyFromInput() || "").trim();
       if (!apiKey) {
         ptQaState.status = "answered";
         const msg = "[API 키 누락]\nGemini API 키를 먼저 설정해 주세요.\n(1번 터치: 통역 복귀)";
@@ -5897,31 +5898,57 @@ ${transcript}`;
       });
     }
 
+    // 여러 키 입력 파싱: 줄바꿈, 쉼표, 세미콜론, 공백으로 구분
+    function parseApiKeyInput(raw) {
+      const tokens = String(raw || "").split(/[\s,;]+/).map((t) => t.trim()).filter(Boolean);
+      const seen = new Set();
+      const result = { valid: [], duplicate: 0, tooShort: 0 };
+      tokens.forEach((t) => {
+        if (t.length < 20) { result.tooShort += 1; return; }
+        if (seen.has(t)) { result.duplicate += 1; return; }
+        seen.add(t);
+        result.valid.push(t);
+      });
+      return result;
+    }
+
+    function getFallbackKeyFromInput() {
+      const el = $("apiKeyInput");
+      if (!el) return "";
+      const parsed = parseApiKeyInput(el.value || "");
+      return parsed.valid[0] || "";
+    }
+
     function addApiKeyFromInput() {
       const inp = $("apiKeyInput");
       if (!inp) return;
-      const val = inp.value.trim();
-      if (!val) {
+      const raw = inp.value || "";
+      if (!raw.trim()) {
         showToast("추가할 API 키를 입력해 주세요.", "error");
         inp.focus();
         return;
       }
-      if (val.length < 15) {
-        showToast("API 키 길이가 너무 짧습니다. 올바른 키를 입력해 주세요.", "error");
+      const parsed = parseApiKeyInput(raw);
+      const keys = getApiKeys();
+      let added = 0;
+      let alreadyStored = 0;
+      parsed.valid.forEach((k) => {
+        if (keys.includes(k)) { alreadyStored += 1; return; }
+        keys.push(k);
+        added += 1;
+      });
+      const totalDuplicate = parsed.duplicate + alreadyStored;
+      if (added > 0) {
+        saveApiKeys(keys);
+        inp.value = "";
+        renderApiKeyChips();
+      }
+      if (added === 0 && totalDuplicate === 0 && parsed.tooShort === 0) {
+        showToast("추가할 API 키가 없습니다.", "error");
         inp.focus();
         return;
       }
-      const keys = getApiKeys();
-      if (keys.includes(val)) {
-        showToast("이미 등록되어 있는 API 키입니다.", "error");
-        inp.value = "";
-        return;
-      }
-      keys.push(val);
-      saveApiKeys(keys);
-      inp.value = "";
-      renderApiKeyChips();
-      showToast(`API 키 #${keys.length}이(가) 등록되었습니다.`);
+      showToast(`API 키 추가 ${added}개 / 중복 ${totalDuplicate}개 / 짧아서 건너뜀 ${parsed.tooShort}개 (총 ${keys.length}개)`, added > 0 ? "info" : "error");
     }
 
     function removeApiKeyByIndex(idx) {
@@ -5968,7 +5995,7 @@ ${transcript}`;
     function getNextApiKey(purpose = "general", excludeKeys = []) {
       const keys = getApiKeys();
       if (keys.length === 0) {
-        const fallback = ($("apiKeyInput") ? $("apiKeyInput").value : "").trim();
+        const fallback = getFallbackKeyFromInput();
         return fallback;
       }
       if (keys.length === 1) {
@@ -6339,7 +6366,7 @@ ${transcript}`;
       m.style.display = show ? "flex" : "none";
       if (show) {
         $("apiKeyInput").value = "";
-        $("apiKeyInput").type = "password";
+        $("apiKeyInput").classList.add("key-masked");
         $("btnToggleKey").textContent = "보기";
         renderApiKeyChips();
         setTimeout(() => $("apiKeyInput").focus(), 50);
@@ -6354,14 +6381,6 @@ ${transcript}`;
     };
     $("apiKeyModal").addEventListener("click", (e) => { if (e.target === $("apiKeyModal")) openApiKeyModal(false); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("apiKeyModal").style.display === "flex") openApiKeyModal(false); });
-    if ($("apiKeyInput")) {
-      $("apiKeyInput").addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          addApiKeyFromInput();
-        }
-      });
-    }
 
     $("btnResetDefaults").onclick = () => {
       if (!confirm("설정을 기본값으로 초기화할까요? (API 키와 대화 기록은 유지됩니다)")) return;
@@ -6378,11 +6397,11 @@ ${transcript}`;
     };
     $("btnToggleKey").onclick = () => {
       const inp = $("apiKeyInput");
-      if (inp.type === "password") {
-        inp.type = "text";
+      if (inp.classList.contains("key-masked")) {
+        inp.classList.remove("key-masked");
         $("btnToggleKey").textContent = "숨김";
       } else {
-        inp.type = "password";
+        inp.classList.add("key-masked");
         $("btnToggleKey").textContent = "보기";
       }
     };
