@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.69</title>
+  <title>Even G2 Live Translate HUD v0.1.72</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.69</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.72</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -4251,6 +4251,7 @@ ${transcript}`;
         ptMicLevel = Math.max(rms, ptMicLevel * 0.6);
         ptSpeechPeak = Math.max(ptSpeechPeak, rms);
         ptAudioChunks.push(int16);
+        pttLiveSendPcm(int16, false);
         return;
       }
       if (isPaused) return;
@@ -4671,6 +4672,7 @@ ${transcript}`;
             ptMicLevel = Math.max(lv, ptMicLevel * 0.6);
             ptSpeechPeak = Math.max(ptSpeechPeak, lv);
             ptAudioChunks.push(pcm);
+            { const u8g = pcm instanceof Uint8Array ? pcm : new Uint8Array(pcm); const ng = u8g.byteLength >> 1; pttLiveSendPcm(new Int16Array(u8g.slice(0, ng * 2).buffer), true); }
             return;
           }
           if (!isRunning || isPaused) return;
@@ -4830,6 +4832,11 @@ ${transcript}`;
     function ptComposeGlassesListeningHud() {
       const on = Math.round(Math.max(0, Math.min(1, ptMicLevel)) * 8);
       const meter = "|".repeat(on) + ".".repeat(8 - on);
+      const en = (pttLiveEn || "").replace(/\s+/g, " ").trim();
+      if (en) {
+        const tail = en.length > 120 ? "..." + en.slice(-120) : en;
+        return `[마이크 입력중..] ${meter}\n[실시간 영어]\n${tail}`;
+      }
       return `[마이크 입력중..] ${meter}\n(한국어로 편하게 말씀하세요)\n손을 떼면 AI 추천 영어 표현이 나옵니다.`;
     }
 
@@ -4978,6 +4985,7 @@ R1 링을 길게 누른 동안 사용자가 한국어로 말한 내용 전체를
 2. 내용을 빼지 말 것. 쉬운 구어체 단어만 사용(중학교 수준).
 3. ko_natural: en의 자연스러운 한국어 번역.
 4. similar: 같은 뜻의 다른 영어 한 문장 1개와 그 한국어 번역.
+${isCorrectionEnabled() ? "5. 입력은 음성인식 결과라 오류가 있을 수 있음. 명백한 STT 오류(비슷한 발음, 띄어쓰기, 중복 단어)만 말하려던 문장으로 바로잡아 영작. 맞는 문장은 바꾸지 말 것. 의미를 바꾸거나 정보를 더하지 말 것." : ""}
 JSON만 출력:
 {"en":"...","ko_natural":"...","similar":[{"en":"...","ko_natural":"..."}]}${fallbackText ? `\n사용자 입력 텍스트: "${fallbackText}"` : ""}`;
 
@@ -5101,12 +5109,124 @@ JSON만 출력:
       }
     }
 
+    // ===== PTT 하이브리드: 누르는 동안 Live 받아쓰기 → 떼는 순간 flash-lite 영작 =====
+    const PTT_LIVE_MODEL = "gemini-3.5-live-translate-preview";
+    let pttLiveWs = null;
+    let pttLiveReady = false;
+    let pttLiveQueue = [];
+    let pttLiveText = "";
+    let pttLiveEn = "";
+    let pttLiveLastTs = 0;
+
+    function closePttLiveSession() {
+      const s = pttLiveWs;
+      pttLiveWs = null;
+      pttLiveReady = false;
+      pttLiveQueue = [];
+      if (s) { try { s.close(); } catch (e) {} }
+    }
+
+    function openPttLiveSession() {
+      closePttLiveSession();
+      pttLiveText = "";
+      pttLiveEn = "";
+      pttLiveLastTs = 0;
+      const key = (activeKey || getFallbackKeyFromInput() || "").trim();
+      if (!key) return;
+      let socket;
+      try {
+        socket = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=" + encodeURIComponent(key));
+      } catch (e) {
+        console.warn("[PTT Live] 연결 실패:", e);
+        return;
+      }
+      pttLiveWs = socket;
+      socket.onopen = () => {
+        socket.send(JSON.stringify({
+          setup: {
+            model: "models/" + PTT_LIVE_MODEL,
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              translationConfig: { targetLanguageCode: "en-US", echoTargetLanguage: false }
+            },
+            inputAudioTranscription: {},
+            outputAudioTranscription: {}
+          }
+        }));
+      };
+      socket.onmessage = async (ev) => {
+        let msg;
+        try {
+          const raw = ev.data instanceof Blob ? await ev.data.text() : ev.data;
+          msg = JSON.parse(raw);
+        } catch (e) { return; }
+        if (msg.setupComplete && pttLiveWs === socket) {
+          pttLiveReady = true;
+          const q = pttLiveQueue;
+          pttLiveQueue = [];
+          q.forEach((payload) => socket.send(payload));
+          return;
+        }
+        const sc = msg.serverContent || {};
+        const t = sc.inputTranscription && sc.inputTranscription.text;
+        if (t && pttLiveWs === socket) {
+          pttLiveText += t;
+          pttLiveLastTs = performance.now();
+        }
+        const en = (sc.outputAudioTranscription && sc.outputAudioTranscription.text) || (sc.outputTranscription && sc.outputTranscription.text);
+        if (en && pttLiveWs === socket) {
+          pttLiveEn += en;
+        }
+      };
+      socket.onerror = () => {};
+      socket.onclose = () => { if (pttLiveWs === socket) pttLiveReady = false; };
+    }
+
+    // 16kHz PCM 조각을 Live 받아쓰기 연결로 전송 (연결 준비 전에는 대기열에 보관)
+    function pttLiveSendPcm(int16, is16k = false) {
+      const socket = pttLiveWs;
+      if (!socket || socket.readyState !== WebSocket.OPEN) return;
+      const pcm16k = (!is16k && audioRate && audioRate !== 16000) ? resampleTo16k(int16, audioRate) : int16;
+      const payload = JSON.stringify({
+        realtimeInput: { mediaChunks: [{ mimeType: "audio/pcm;rate=16000", data: int16ToBase64(pcm16k) }] }
+      });
+      if (!pttLiveReady) { pttLiveQueue.push(payload); return; }
+      socket.send(payload);
+    }
+
+    // 떼는 순간: 남은 조각 전송 → 받아쓰기 완료 대기 → 한국어 텍스트 반환 (실패 시 빈 문자열)
+    function pttLiveFinish(timeoutMs = 3000) {
+      return new Promise((resolve) => {
+        const socket = pttLiveWs;
+        if (!socket || socket.readyState !== WebSocket.OPEN) { closePttLiveSession(); return resolve(""); }
+        if (pttLiveReady) {
+          const q = pttLiveQueue;
+          pttLiveQueue = [];
+          q.forEach((payload) => socket.send(payload));
+        }
+        socket.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
+        const started = performance.now();
+        const timer = setInterval(() => {
+          const now = performance.now();
+          const quiet = pttLiveLastTs && now - pttLiveLastTs > 700;
+          const closed = socket.readyState !== WebSocket.OPEN;
+          if (quiet || closed || now - started > timeoutMs) {
+            clearInterval(timer);
+            const text = pttLiveText.trim();
+            closePttLiveSession();
+            resolve(text);
+          }
+        }, 100);
+      });
+    }
+
     function handlePtLongPressStart() {
       if (isR1Holding) return;
       isR1Holding = true;
       ptAudioChunks = [];
       ptSpeechPeak = 0;
       ptQaState = { active: true, status: "listening", korean: "", answerText: "" };
+      openPttLiveSession();
 
       // 통역이 실행 중이었다면 사용자 한국어 발화 충돌 방지를 위해 잠시 일시정지
       if (isRunning && !isPaused) {
@@ -5130,6 +5250,7 @@ JSON만 출력:
 
       console.log("[R1 PTT] Long press released - chunks:", ptAudioChunks.length);
       ptQaState.status = "thinking";
+      if (evenG2ThrottleTimer) { clearTimeout(evenG2ThrottleTimer); evenG2ThrottleTimer = null; }
       if (evenBridge) {
         pushTextToEvenG2("[AI 번역 중..]", true, true);
       }
@@ -5139,8 +5260,17 @@ JSON만 출력:
       ptAudioChunks = [];
       const hasAudio = chunks.length > 0 && ptSpeechPeak >= 0.005;
       if (hasAudio) {
-        askGeminiForKoreanToEnglish(chunks, "");
+        const liveWaitT0 = performance.now();
+        pttLiveFinish().then((koText) => {
+          console.log(`[PTT 받아쓰기 대기] ${Math.round(performance.now() - liveWaitT0)}ms`);
+          if (koText && koText.length >= 2) {
+            askGeminiForKoreanToEnglish([], koText);
+          } else {
+            askGeminiForKoreanToEnglish(chunks, "");
+          }
+        });
       } else {
+        closePttLiveSession();
         // 음성이 너무 작거나 없었을 때 안내
         ptQaState.status = "answered";
         const noVoiceMsg = "[소리가 작아요]\nR1을 꾹 누른 채 크게 말씀해 주세요.\n(1번 터치: 통역 복귀)";
