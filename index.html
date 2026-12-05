@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.85</title>
+  <title>Even G2 Live Translate HUD v0.1.86</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.85</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.86</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1933,10 +1933,7 @@ ${contextText}`;
         };
       }
 
-      if (langVal === "ko-en") {
-        return { main: t, sub: "" };
-      }
-
+      // 한↔영 양방향 모드도 보조 자막(원문/번역)을 함께 표시 (langVal "ko-en" 단축 반환 제거)
       const hasSub = dualEnabled && t && o && !isSameLangPair(t, o);
 
       // 기본 모드 (isOrderSwapped === false):
@@ -2131,7 +2128,7 @@ ${contextText}`;
     // 좌|우 / 상|하: 보조 자막 강제 ON. 한↔영 양방향 모드에서는 줄 아래 방식으로 고정
     function getEffectiveSubLayout() {
       if (subLayoutMode === "none") {
-        return (showDualSub && !isCurrentBidi()) ? "below" : "none";
+        return showDualSub ? "below" : "none";
       }
       if (isCurrentBidi()) return "below";
       return subLayoutMode;
