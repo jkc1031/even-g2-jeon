@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.77</title>
+  <title>Even G2 Live Translate HUD v0.1.80</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.77</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.80</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -4252,6 +4252,7 @@ ${transcript}`;
       // PTT 마이크 입력 중일 때 PC 마이크 입력도 PTT 버퍼로 수집
       if (ptQaState.active && ptQaState.status === "listening") {
         ptMicLevel = Math.max(rms, ptMicLevel * 0.6);
+        if (rms >= PTT_VOICE_THRESH) pttLastVoiceAt = Date.now();
         ptSpeechPeak = Math.max(ptSpeechPeak, rms);
         ptAudioChunks.push(int16);
         pttLiveSendPcm(int16, false);
@@ -4673,6 +4674,7 @@ ${transcript}`;
           if (ptQaState.active && ptQaState.status === "listening") {
             const lv = measurePcmLevel(pcm);
             ptMicLevel = Math.max(lv, ptMicLevel * 0.6);
+            if (lv >= PTT_VOICE_THRESH) pttLastVoiceAt = Date.now();
             ptSpeechPeak = Math.max(ptSpeechPeak, lv);
             ptAudioChunks.push(pcm);
             { const u8g = pcm instanceof Uint8Array ? pcm : new Uint8Array(pcm); const ng = u8g.byteLength >> 1; pttLiveSendPcm(new Int16Array(u8g.slice(0, ng * 2).buffer), true); }
@@ -4836,7 +4838,7 @@ ${transcript}`;
       const on = Math.round(Math.max(0, Math.min(1, ptMicLevel)) * 8);
       const meter = "|".repeat(on) + ".".repeat(8 - on);
       const en = (pttLiveEn || "").replace(/\s+/g, " ").trim();
-      if (pttSkipEn) return `[마이크 입력중..] ${meter}\n(영어 구간: 번역하지 않습니다)\n한 번 탭하면 한국어 번역을 다시 시작합니다.`;
+      // v0.1.80: 영어 구간에도 화면은 평소와 동일하게 유지 (번역문 원문 보존, 안내 문구 없음)
       if (PTT_LIVE_TRANSLATE && en) {
         const tail = en.length > 120 ? "..." + en.slice(-120) : en;
         const ko = (pttLiveText || "").replace(/\s+/g, " ").trim();
@@ -4856,6 +4858,11 @@ ${transcript}`;
         if (!ptQaState.active || ptQaState.status !== "listening") {
           stopPtMicMeter();
           return;
+        }
+        if (pttSkipEn && Date.now() - pttLastVoiceAt >= PTT_SILENCE_RESUME_MS) {
+          pttSkipManual = false;
+          pttSkipEn = false;
+          console.log("[R1 PTT] 무음 감지: 한국어 번역 자동 재개");
         }
         if (Date.now() - lastPtGlassesMeterPush >= 350) {
           lastPtGlassesMeterPush = Date.now();
@@ -5128,8 +5135,11 @@ JSON만 출력:
     let pttLiveText = "";
     let pttLiveEn = "";
     let pttLiveEnFinal = "";
-    let pttSkipEn = false; // v0.1.77: 영어로 말하는 구간 = 번역/버퍼 제외 (대기)
-    let pttSkipManual = false; // v0.1.77: 링 누른 중 1탭으로 켜는 수동 영어 구간
+    let pttSkipEn = false; // v0.1.80: 영어로 말하는 구간 = 번역/버퍼 제외 (대기)
+    let pttSkipManual = false; // v0.1.80: 링 누른 중 1탭으로 켜는 수동 영어 구간
+    const PTT_VOICE_THRESH = 0.012; // v0.1.80: 이 크기 이상이면 "소리 있음"
+    const PTT_SILENCE_RESUME_MS = 1500; // v0.1.80: 영어 구간에서 이 시간 이상 무음이면 한국어 번역 자동 재개
+    let pttLastVoiceAt = 0;
     let pttLiveStartTs = 0;
     let pttLiveFirstEnLogged = false;
     let pttLiveLastTs = 0;
@@ -5255,7 +5265,7 @@ JSON만 출력:
       });
     }
 
-    // ===== v0.1.77: 누르는 동안 백그라운드 미리 영작 → 떼는 순간 즉시 표시 =====
+    // ===== v0.1.80: 누르는 동안 백그라운드 미리 영작 → 떼는 순간 즉시 표시 =====
     let pttPre = { key: "", pending: false, promise: null, parsed: null };
     let pttPreTimer = null;
     const pttNorm = (x) => String(x || "").replace(/[\s.,!?'"~]/g, "").toLowerCase();
@@ -5340,9 +5350,10 @@ JSON만 출력:
       showToast("영어 표현 2개가 안경에 표시되었습니다. (R1 1번 터치 시 복귀)", "info");
     }
 
-    // v0.1.77: 링 누른 중 1탭 = 영어 구간 켜기/끄기
+    // v0.1.80: 링 누른 중 1탭 = 영어 구간 켜기/끄기
     function togglePttManualSkip() {
       pttSkipManual = !pttSkipManual;
+      pttLastVoiceAt = Date.now();
       pttSkipEn = pttSkipManual;
       if (evenBridge) pushTextToEvenG2(ptComposeGlassesListeningHud(), true, true);
       console.log("[R1 PTT] 영어 구간 수동 토글:", pttSkipManual ? "ON(무시)" : "OFF(번역)");
