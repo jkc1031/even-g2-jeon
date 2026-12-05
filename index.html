@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.133</title>
+  <title>Even G2 Live Translate HUD v0.1.134</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.133</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.134</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1338,9 +1338,9 @@
       const loading = $("hudReplyLoading");
       if (loading) loading.classList.add("hidden");
       if (overlay) overlay.classList.add("hidden");
-      // v0.1.133: 빈 화면일 때 "실시간 통역 대기 중" 대신 헤더만 표시
-      const restoreBody = g2ComposeGlasses("");
-      pushTextToEvenG2(restoreBody ? restoreBody : g2RawWithHeader(""), true, true);
+      // v0.1.134: 빈 화면일 때 "실시간 통역 대기 중" 대신 헤더만 표시
+      // v0.1.134: 헤더(LIVE 등)가 항상 위에 보이도록 일반 전송 경로 사용
+      pushTextToEvenG2(g2ComposeGlasses(""), true);
       updateR1FooterGuide();
       scrollHudToBottom();
     }
@@ -1501,7 +1501,7 @@ ${contextText}`;
         ? currentTranslated
         : (stableBuffer && stableBuffer.trim())
         ? stableBuffer
-        : g2RawWithHeader(""); // v0.1.133: "실시간 통역 대기 중" 임시 문구 제거, 헤더만 표시
+        : g2RawWithHeader(""); // v0.1.134: "실시간 통역 대기 중" 임시 문구 제거, 헤더만 표시
       if (evenBridge) {
         Promise.resolve(pushTextToEvenG2(returnHudText, true, true)).catch((e) => console.warn("안경 복귀 전송 실패:", e));
         if (selectedMicSource === "even" && !evenAudioActive && window.EvenSDK) {
@@ -1514,7 +1514,7 @@ ${contextText}`;
     }
 
     function handleR1SingleTap() {
-      g2ClearStickyStatus(); // v0.1.133: 오류 상태 칸은 R1 1탭으로 해제
+      g2ClearStickyStatus(); // v0.1.134: 오류 상태 칸은 R1 1탭으로 해제
       console.log("[R1 Single Tap] ptQaState.active:", ptQaState.active, "isReplyOverlayOpen:", isReplyOverlayOpen, "isRunning:", isRunning, "isPaused:", isPaused);
 
       // 1. AI 추천 표현 또는 AI 예상 답변 화면이 열려있는 경우: 100% 무조건 실시간 통역 복귀
@@ -1547,7 +1547,7 @@ ${contextText}`;
         return;
       }
 
-      // v0.1.133: 2탭 -> 헤더를 Working... 으로 표시
+      // v0.1.134: 2탭 -> 헤더를 Working... 으로 표시
       replyWorkingHeader = true;
       if (isRunning && !isPaused) {
         pauseCapture(true);
@@ -2630,7 +2630,7 @@ ${contextText}`;
       }
 
       // G2 안경 렌즈 디스플레이 동기화 (BLE 쓰로틀링 전송)
-      // v0.1.133: 안경에는 번역문(위) + 원문(아래, 괄호) 표시. 순서 반전 설정 반영.
+      // v0.1.134: 안경에는 번역문(위) + 원문(아래, 괄호) 표시. 순서 반전 설정 반영.
       const g2Active = g2BlockFromPair(currentTranslated, currentOriginal);
       if (!isReplyOverlayOpen && (g2Active || g2RecentLines.length)) pushTextToEvenG2(g2ComposeGlasses(g2Active), false);
 
@@ -4192,9 +4192,9 @@ ${transcript}`;
       const pad = (n) => String(n).padStart(2, "0");
       return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
     }
-    // v0.1.133: 헤더 = 상태 | 번역 언어 | 경과 시간 | 마이크 막대(5칸)
+    // v0.1.134: 헤더 = 상태 | 번역 언어 | 경과 시간 | 마이크 막대(5칸)
     // 예: LIVE | EN | 05:12 |||..   /   PAUSED | EN | 05:12 .....
-    // v0.1.133: 헤더 상태 칸 공용 슬롯. 임시 문구(AI..., NO VOICE 등)를 상태 칸에 잠깐 표시.
+    // v0.1.134: 헤더 상태 칸 공용 슬롯. 임시 문구(AI..., NO VOICE 등)를 상태 칸에 잠깐 표시.
     // sticky=true 는 R1 1탭(handleR1SingleTap)에서 해제될 때까지 유지 (오류용)
     let g2Status = { text: "", until: 0, sticky: false };
     function g2SetStatus(text, ms = 2500, sticky = false) {
@@ -4208,7 +4208,7 @@ ${transcript}`;
       if (!g2Status.sticky && Date.now() >= g2Status.until) { g2Status = { text: "", until: 0, sticky: false }; return ""; }
       return g2Status.text;
     }
-    // v0.1.133: 2탭(예상 답변 대기)일 때만 true -> 헤더 Working..., 1탭 일시정지는 PAUSED
+    // v0.1.134: 2탭(예상 답변 대기)일 때만 true -> 헤더 Working..., 1탭 일시정지는 PAUSED
     let replyWorkingHeader = false;
     function g2HeaderLine() {
       const live = g2StatusLabelNow() || (isRunning && isPaused ? (replyWorkingHeader ? "답변 준비중" : "PAUSED") : (($("hudLiveLabel") ? $("hudLiveLabel").textContent : "").trim() || "STANDBY"));
@@ -4218,7 +4218,7 @@ ${transcript}`;
       const meter = "|".repeat(on) + ".".repeat(5 - on);
       return [live, lang, g2ElapsedText()].join(" | ") + " " + meter;
     }
-    // v0.1.133: raw 화면(AI 영작 등)도 맨 윗줄에 헤더 상태 줄을 붙임
+    // v0.1.134: raw 화면(AI 영작 등)도 맨 윗줄에 헤더 상태 줄을 붙임
     function g2RawWithHeader(body) {
       return [g2HeaderLine(), body].filter((x) => x !== "").join("\n");
     }
@@ -4265,7 +4265,7 @@ ${transcript}`;
       const header = g2HeaderLine();
       const text = String(rawText || "").replace(/\r\n/g, "\n").trim();
       if (!text) return header;
-      // v0.1.133: 자막은 최신 5줄만 표시 (헤더 1줄 + 자막 5줄) (안경 하단 스크롤에 최신 문장이 가려지지 않도록)
+      // v0.1.134: 자막은 최신 5줄만 표시 (헤더 1줄 + 자막 5줄) (안경 하단 스크롤에 최신 문장이 가려지지 않도록)
       // 줄 폭은 글자 종류별 폭 기준(한글 1, 영문 0.5, 공백 0.3)으로 계산해 한글/영문 모두 오른쪽 끝까지 씀
       const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
       const visual = [];
@@ -4342,6 +4342,9 @@ ${transcript}`;
     }
 
     let evenG2LastSentText = "";
+    // v0.1.134: 안경에 마지막으로 보낸 헤더/본문 (바뀐 쪽만 전송하기 위해 사용). null = 아직 없음
+    let evenG2LastHeader = null;
+    let evenG2LastBody = null;
     let evenG2PendingText = null;
     let evenG2ThrottleTimer = null;
     let evenG2IsSending = false;
@@ -4355,7 +4358,7 @@ ${transcript}`;
       // 이븐 mic(안경 모드)일 때만 안경에 예상 답변 표시
       if (!evenBridge || selectedMicSource !== "even") return;
       if (loadingOnly) {
-        // v0.1.133: 결과 전 임시 페이지(AI 예상 답변 로딩) 제거
+        // v0.1.134: 결과 전 임시 페이지(AI 예상 답변 로딩) 제거
         return;
       }
       // [B안] coach 카드 형식: 헤더 + 번호별 영어 줄 + (한글 줄), 글자 자르기 없음
@@ -4371,11 +4374,11 @@ ${transcript}`;
     }
 
     // 안경용 한 덩어리 텍스트: PC 화면과 같은 규칙(resolveDisplayPair)으로 원문/번역을 함께 구성
-    // v0.1.133: 1번 자막(위) = 번역문, 2번 자막(아래) = 원문 (괄호). 순서 반전 시 위/아래를 맞바꿈.
+    // v0.1.134: 1번 자막(위) = 번역문, 2번 자막(아래) = 원문 (괄호). 순서 반전 시 위/아래를 맞바꿈.
     function g2BlockFromPair(translated, original) {
       const t = (translated || "").trim();
       const o = (original || "").trim();
-      // v0.1.133: 보조 자막 OFF면 안경에는 번역문만 표시 (원문 괄호 없음)
+      // v0.1.134: 보조 자막 OFF면 안경에는 번역문만 표시 (원문 괄호 없음)
       if (!showDualSub) return t || o;
       const pri = isOrderSwapped ? o : t;
       const sec = isOrderSwapped ? t : o;
@@ -4433,26 +4436,37 @@ ${transcript}`;
       }
     }
 
-    function makeG2ContainerPayload(content = "실시간 통역 대기 중") {
+    // v0.1.134: 안경 화면을 위쪽 헤더(id1, 36px) + 아래쪽 본문(id2, 252px) 두 컨테이너로 분리
+    // 헤더만 바뀔 때(PAUSED <-> LIVE 등) 본문은 건드리지 않아 화면 깜빡임이 없음
+    function makeG2ContainerPayload(headerText = "", bodyText = "실시간 통역 대기 중") {
       const sdk = window.EvenSDK;
-      const textPropData = {
+      const headerData = {
         containerID: 1,
-        containerName: "live_sub",
+        containerName: "g2_header",
         xPosition: 0,
         yPosition: 0,
         width: 576,
-        height: 288,
-        content: content || "실시간 통역 대기 중",
+        height: 36,
+        content: headerText || " ",
+        isEventCapture: 0
+      };
+      const bodyData = {
+        containerID: 2,
+        containerName: "live_sub",
+        xPosition: 0,
+        yPosition: 36,
+        width: 576,
+        height: 252,
+        content: bodyText || " ",
         isEventCapture: 1
       };
-
-      const textObj = (sdk && typeof sdk.TextContainerProperty === "function")
-        ? new sdk.TextContainerProperty(textPropData)
-        : textPropData;
+      const hasProp = sdk && typeof sdk.TextContainerProperty === "function";
+      const headerObj = hasProp ? new sdk.TextContainerProperty(headerData) : headerData;
+      const bodyObj = hasProp ? new sdk.TextContainerProperty(bodyData) : bodyData;
 
       return (sdk && typeof sdk.CreateStartUpPageContainer === "function")
-        ? new sdk.CreateStartUpPageContainer({ containerTotalNum: 1, textObject: [textObj] })
-        : { containerTotalNum: 1, textObject: [textObj] };
+        ? new sdk.CreateStartUpPageContainer({ containerTotalNum: 2, textObject: [headerObj, bodyObj] })
+        : { containerTotalNum: 2, textObject: [headerObj, bodyObj] };
     }
 
     // 시작 페이지(createStartUpPageContainer)는 앱 세션당 한 번만 생성 가능.
@@ -4462,7 +4476,7 @@ ${transcript}`;
       if (!bridge || evenG2StartupAttempted) return;
       evenG2StartupAttempted = true;
       try {
-        const payload = makeG2ContainerPayload(initialText);
+        const payload = makeG2ContainerPayload("", initialText);
         const res = await bridge.createStartUpPageContainer(payload);
         if (res !== undefined && res !== null && res !== 0) {
           console.warn("createStartUpPageContainer 결과코드:", res);
@@ -4473,6 +4487,39 @@ ${transcript}`;
       }
     }
 
+    // v0.1.134: 맨 윗줄이 상태 헤더(예: "PAUSED | EN | 00:05 |||..")이면 헤더, 나머지는 본문으로 나눔
+    function splitG2Screen(formatted) {
+      const str = String(formatted || "");
+      const nl = str.indexOf("\n");
+      const first = nl === -1 ? str : str.slice(0, nl);
+      if (/^.+ \| [A-Z]{2,3} \| .+$/.test(first)) {
+        return { header: first, body: nl === -1 ? "" : str.slice(nl + 1) };
+      }
+      return { header: "", body: str };
+    }
+
+    // 컨테이너 하나만 갱신 (textContainerUpgrade). 성공 여부를 반환
+    async function sendG2Container(id, name, content) {
+      const sdk = window.EvenSDK || {};
+      const plain = { containerID: id, containerName: name, contentOffset: 0, contentLength: content.length, content };
+      const cls = typeof sdk.TextContainerUpgrade === "function" ? new sdk.TextContainerUpgrade(plain) : plain;
+      const attempts = [
+        ["upgrade-class", () => evenBridge.textContainerUpgrade(cls)],
+        ["upgrade-plain", () => evenBridge.textContainerUpgrade({ containerID: id, containerName: name, content })]
+      ];
+      let lastErr = "";
+      for (const [label, fn] of attempts) {
+        try {
+          const res = await fn();
+          if (res === undefined || res === null || res === 0 || res === true) return { ok: true, err: "" };
+          lastErr = label + " 결과코드: " + JSON.stringify(res);
+        } catch (err) {
+          lastErr = label + " 오류: " + (err && err.message ? err.message : String(err));
+        }
+      }
+      return { ok: false, err: lastErr };
+    }
+
     async function flushEvenG2Text() {
       if (!evenBridge || evenG2IsSending || evenG2PendingText === null) return;
       const toSend = evenG2PendingText;
@@ -4481,26 +4528,28 @@ ${transcript}`;
       const sendT0 = performance.now();
       evenG2LastSendAt = sendT0;
       try {
-        const sdk = window.EvenSDK || {};
-        const attempts = [];
-        if (typeof evenBridge.textContainerUpgrade === "function") {
-          const plain = { containerID: 1, containerName: "live_sub", contentOffset: 0, contentLength: toSend.length, content: toSend };
-          const cls = typeof sdk.TextContainerUpgrade === "function" ? new sdk.TextContainerUpgrade(plain) : plain;
-          attempts.push(["upgrade-class", () => evenBridge.textContainerUpgrade(cls)]);
-          attempts.push(["upgrade-plain", () => evenBridge.textContainerUpgrade({ containerID: 1, containerName: "live_sub", content: toSend })]);
-        } else if (typeof evenBridge.updatePageContainer === "function") {
-          attempts.push(["update", () => evenBridge.updatePageContainer(makeG2ContainerPayload(toSend))]);
-        }
-        let ok = false;
-        let lastErr = "지원되는 전송 함수 없음";
-        for (const [name, fn] of attempts) {
-          try {
-            const res = await fn();
-            if (res === undefined || res === null || res === 0 || res === true) { ok = true; break; }
-            lastErr = name + " 결과코드: " + JSON.stringify(res);
-          } catch (err) {
-            lastErr = name + " 오류: " + (err && err.message ? err.message : String(err));
+        const { header, body } = splitG2Screen(toSend);
+        let ok = true;
+        let lastErr = "";
+        if (typeof evenBridge.textContainerUpgrade !== "function" && typeof evenBridge.updatePageContainer === "function") {
+          // 구형 SDK 대비: 전체 페이지를 한 번에 갱신
+          const res = await evenBridge.updatePageContainer(makeG2ContainerPayload(header, body));
+          ok = res === undefined || res === null || res === 0 || res === true;
+          if (!ok) lastErr = "update 결과코드: " + JSON.stringify(res);
+          if (ok) { evenG2LastHeader = header; evenG2LastBody = body; }
+        } else if (typeof evenBridge.textContainerUpgrade === "function") {
+          // 바뀐 컨테이너만 보냄 (헤더만 바뀌면 본문은 그대로 유지 -> 깜빡임 없음)
+          if (header !== evenG2LastHeader) {
+            const r = await sendG2Container(1, "g2_header", header || " ");
+            if (r.ok) evenG2LastHeader = header; else { ok = false; lastErr = r.err; }
           }
+          if (ok && body !== evenG2LastBody) {
+            const r = await sendG2Container(2, "live_sub", body || " ");
+            if (r.ok) evenG2LastBody = body; else { ok = false; lastErr = r.err; }
+          }
+        } else {
+          ok = false;
+          lastErr = "지원되는 전송 함수 없음";
         }
         if (ok) {
           evenG2LastSentText = toSend;
@@ -4745,7 +4794,7 @@ ${transcript}`;
     function ptComposeGlassesListeningHud() {
       const on = micCells(ptMicLevel);
       const meter = "|".repeat(on) + ".".repeat(8 - on);
-      // v0.1.133: 상단 헤더를 실시간 자막 헤더와 같은 형식(상태 | 언어 | 경과시간 | 볼륨)으로 표시
+      // v0.1.134: 상단 헤더를 실시간 자막 헤더와 같은 형식(상태 | 언어 | 경과시간 | 볼륨)으로 표시
       const lang = String(resolveActiveTargetLang() || "en").split("-")[0].toUpperCase();
       const header = ["LISTENING", lang, g2ElapsedText()].join(" | ") + " " + meter;
       return `${header}\n(한국어로 편하게 말씀하세요)\n손을 떼면 AI 추천 영어 표현이 나옵니다.`;
@@ -4859,7 +4908,7 @@ ${transcript}`;
       const promptText = `너는 스마트 안경(Even G2) 착용자를 위한 실시간 영어 회화 코치야.
 사용자가 한국어로 말한 문장(음성 또는 텍스트)을 외국인에게 바로 말할 수 있는 쉬운 구어체 영어 문장 1개로 번역해줘.
 
-[언어 판별 원칙 - v0.1.133]
+[언어 판별 원칙 - v0.1.134]
 0. 먼저 녹음된 음성에서 사용자가 말한 언어가 한국어인지 판별할 것. 한국어가 아니면(영어 등 다른 언어, 주변 외국인 목소리 등) "is_korean": false 로 응답하고 suggestions는 빈 배열로 둘 것. 한국어 사용자 목소리일 때만 "is_korean": true.
 
 [작성 및 번역 원칙]
@@ -4910,7 +4959,7 @@ ${transcript}`;
         const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
         const cleaned = rawText.replace(/^```(?:json)?\s*/i, "").replace(/```$/i, "").trim();
         const parsed = JSON.parse(cleaned);
-        // v0.1.133: 한국어가 아니면 결과를 비움 (영어 소리는 영작하지 않음)
+        // v0.1.134: 한국어가 아니면 결과를 비움 (영어 소리는 영작하지 않음)
         if (parsed && parsed.is_korean === false) {
           // 안내 화면 없이 바로 실시간 통역 화면으로 복귀
           g2SetStatus("", 0);
@@ -4984,7 +5033,7 @@ ${transcript}`;
       console.log("[R1 PTT] Long press released - chunks:", ptAudioChunks.length);
       ptQaState.status = "thinking";
       if (evenBridge) {
-        // v0.1.133: 손을 뗀 뒤 분석 중 화면을 헤더 형식으로 표시 (결과가 오면 결과 화면으로 교체)
+        // v0.1.134: 손을 뗀 뒤 분석 중 화면을 헤더 형식으로 표시 (결과가 오면 결과 화면으로 교체)
         pushTextToEvenG2(ptComposeGlassesThinkingHud(), true, true);
       }
 
@@ -5094,7 +5143,7 @@ ${transcript}`;
         r1LastDoubleAt = Date.now();
         handleR1DoubleTap();
       } else if (kind === "single") {
-        // v0.1.133: 이븐 G2 기본 1탭/2탭 동작 그대로 사용 (보류 로직 제거)
+        // v0.1.134: 이븐 G2 기본 1탭/2탭 동작 그대로 사용 (보류 로직 제거)
         r1SafeCall(handleR1SingleTap, "single");
       }
     }
@@ -5152,7 +5201,7 @@ ${transcript}`;
       const onGlasses = Boolean(evenBridge);
       // PC 화면: 항상 팝업(스크롤 가능)으로 표시
       showSummaryOverlay("AI 요약 생성 중...");
-      // v0.1.133: 안경 요약 로딩 임시 페이지 제거 (PC 팝업은 유지)
+      // v0.1.134: 안경 요약 로딩 임시 페이지 제거 (PC 팝업은 유지)
       await summarizeSessionById(sessionId);
       if (token !== summaryToken) return; // 그 사이 새 대화가 시작됐으면 표시하지 않음
       const done = getSessionById(sessionId);
@@ -5371,8 +5420,8 @@ ${transcript}`;
       if (!evenFreeze) {
         setConnectionStatus(`일시정지 중 (${getMicSourceLabel()} 유지)`, "paused");
       }
-      // v0.1.133: 일시정지 표시는 상단 헤더의 LIVE 자리에 PAUSED로 표기 (하단 [일시정지됨] 줄 제거)
-      // v0.1.133: 2탭 예상 답변(silent) 때는 PAUSED 화면을 먼저 띄우지 않고 기존 화면 유지
+      // v0.1.134: 일시정지 표시는 상단 헤더의 LIVE 자리에 PAUSED로 표기 (하단 [일시정지됨] 줄 제거)
+      // v0.1.134: 2탭 예상 답변(silent) 때는 PAUSED 화면을 먼저 띄우지 않고 기존 화면 유지
       if (!silent) pushTextToEvenG2(g2ComposeGlasses(""), true);
       renderHudActive();
       if (!silent) {
@@ -5390,7 +5439,7 @@ ${transcript}`;
       preRoll = [];
 
       updateMainButton(true, false);
-      // v0.1.133: "듣는 중..." 임시 페이지 제거
+      // v0.1.134: "듣는 중..." 임시 페이지 제거
 
       const primaryOpen = isWsReady && ws && ws.readyState === WebSocket.OPEN;
 
@@ -6045,7 +6094,7 @@ ${transcript}`;
     }
 
     let lastPickedApiKey = "";
-    // v0.1.133: 잠시멈춤 때 지정되는 "다음 사용 키" (다음 API 요청 1회에만 사용)
+    // v0.1.134: 잠시멈춤 때 지정되는 "다음 사용 키" (다음 API 요청 1회에만 사용)
     let pinnedApiKey = null;
     // 잠시멈춤 시 직전 키와 다른 키를 랜덤으로 골라 다음 요청용으로 지정
     function pickPinnedKeyOnPause() {
@@ -6072,7 +6121,7 @@ ${transcript}`;
         return keys[0];
       }
 
-      // v0.1.133: 잠시멈춤에서 지정된 키가 있으면 이번 요청 1회에 우선 사용
+      // v0.1.134: 잠시멈춤에서 지정된 키가 있으면 이번 요청 1회에 우선 사용
       if (pinnedApiKey && keys.includes(pinnedApiKey) && !excludeKeys.includes(pinnedApiKey) && !isKeyInCooldown(pinnedApiKey)) {
         const usePinned = pinnedApiKey;
         pinnedApiKey = null;
