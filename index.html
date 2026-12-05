@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.107</title>
+  <title>Even G2 Live Translate HUD v0.1.111</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.107</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.111</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -2090,7 +2090,7 @@ ${contextText}`;
       applySubLayoutUI(false);
       renderHudHistory();
       renderHudActive();
-      if (evenBridge && !isReplyOverlayOpen) pushTextToEvenG2(g2ComposeGlasses(g2BlockFromPair(currentTranslated, currentOriginal)), true);
+      if (evenBridge && !isReplyOverlayOpen) pushTextToEvenG2(g2ComposeGlasses(""), true);
       const labels = getPaneLabels();
       showToast(`자막 표시 순서: 1번 [${labels.main}] ⇄ 2번 [${labels.sub}]`);
     }
@@ -2621,9 +2621,8 @@ ${contextText}`;
       }
 
       // G2 안경 렌즈 디스플레이 동기화 (BLE 쓰로틀링 전송)
-      // v0.1.107: 안경에는 번역문(위) + 원문(아래, 괄호) 표시. 순서 반전 설정 반영.
-      const g2Active = g2BlockFromPair(currentTranslated, currentOriginal);
-      if (!isReplyOverlayOpen && (g2Active || g2RecentLines.length)) pushTextToEvenG2(g2ComposeGlasses(g2Active), false);
+      // v0.1.111: 안경에는 번역문(위) + 원문(아래, 괄호) 표시. 순서 반전 설정 반영.
+      // v0.1.111: 중간(말하는 중) 결과는 안경에 보내지 않음. 문장이 확정될 때만 안경 화면 갱신 (흔들림 방지)
 
       scheduleHud();
     }
@@ -4176,18 +4175,27 @@ ${transcript}`;
     }
     // v0.1.95: 안경 자막 맨 윗줄 = PC 헤더와 같은 정보 + 마이크 막대(8칸)
     // 예: LIVE | EVEN MIC · AUTO ➔ English | 22:37 ||||....
+    function g2ElapsedText() {
+      const base = sessionStartedAt ? sessionStartedAt.getTime() : Date.now();
+      const sec = Math.max(0, Math.floor((Date.now() - base) / 1000));
+      const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), r = sec % 60;
+      const pad = (n) => String(n).padStart(2, "0");
+      return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
+    }
+    // v0.1.111: 헤더 = 상태 | 번역 언어 | 경과 시간 | 마이크 막대(5칸)
+    // 예: LIVE | EN | 05:12 |||..   /   PAUSED | EN | 05:12 .....
     function g2HeaderLine() {
-      const live = ($("hudLiveLabel") ? $("hudLiveLabel").textContent : "").trim() || "STANDBY";
-      const badge = ($("hudLangBadge") ? $("hudLangBadge").textContent : "").replace(/\s+/g, " ").trim();
-      const hhmm = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Seoul" });
+      const live = isRunning && isPaused ? "PAUSED" : (($("hudLiveLabel") ? $("hudLiveLabel").textContent : "").trim() || "STANDBY");
+      const lang = String(resolveActiveTargetLang() || "en").split("-")[0].toUpperCase();
       const active = isRunning && !isPaused;
-      const on = active ? micCells(liveMicLevel) : 0;
-      const meter = "|".repeat(on) + ".".repeat(8 - on);
-      return [live, badge, hhmm].filter(Boolean).join(" | ") + " " + meter;
+      const on = active ? Math.round(micCells(liveMicLevel) * 5 / 8) : 0;
+      const meter = "|".repeat(on) + ".".repeat(5 - on);
+      return [live, lang, g2ElapsedText()].join(" | ") + " " + meter;
     }
     // v0.1.101: 자막 줄 폭 (한글 1자 = 1, 영문 1자 = 0.5, 공백 = 0.3). 한 줄 최대 폭 40
     const G2_LINE_UNITS = 40;
     const G2_SUB_LINES = 5;
+    const G2_CENTER_PAD = 1; // v0.1.111: 헤더 아래 빈 줄 수 (문장을 화면 중간으로 내림)
     function g2Units(str) {
       let u = 0;
       for (const ch of str) u += ch === " " ? 0.3 : (ch.charCodeAt(0) < 128 ? 0.5 : 1);
@@ -4228,12 +4236,13 @@ ${transcript}`;
       const header = g2HeaderLine();
       const text = String(rawText || "").replace(/\r\n/g, "\n").trim();
       if (!text) return header;
-      // v0.1.107: 자막은 최신 5줄만 표시 (헤더 1줄 + 자막 5줄) (안경 하단 스크롤에 최신 문장이 가려지지 않도록)
+      // v0.1.111: 자막은 최신 5줄만 표시 (헤더 1줄 + 자막 5줄) (안경 하단 스크롤에 최신 문장이 가려지지 않도록)
       // 줄 폭은 글자 종류별 폭 기준(한글 1, 영문 0.5, 공백 0.3)으로 계산해 한글/영문 모두 오른쪽 끝까지 씀
       const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
       const visual = [];
       for (const l of lines) visual.push(...g2WrapWeighted(l, G2_LINE_UNITS));
-      return [header, ...visual.slice(-G2_SUB_LINES)].join("\n");
+      // v0.1.111: 헤더와 문장 사이 빈 줄 1개로 문장을 화면 중간 쪽에 배치
+      return [header, ...Array(G2_CENTER_PAD).fill(""), ...visual.slice(-G2_SUB_LINES)].join("\n");
     }
 
     // 이븐 마이크 음질 처리: 저음 잡음 제거(고역통과) → 음량 자동 조절 → 작은 잡음 감쇠 → 찌그러짐 방지 리미터
@@ -4333,7 +4342,7 @@ ${transcript}`;
     }
 
     // 안경용 한 덩어리 텍스트: PC 화면과 같은 규칙(resolveDisplayPair)으로 원문/번역을 함께 구성
-    // v0.1.107: 1번 자막(위) = 번역문, 2번 자막(아래) = 원문 (괄호). 순서 반전 시 위/아래를 맞바꿈.
+    // v0.1.111: 1번 자막(위) = 번역문, 2번 자막(아래) = 원문 (괄호). 순서 반전 시 위/아래를 맞바꿈.
     function g2BlockFromPair(translated, original) {
       const t = (translated || "").trim();
       const o = (original || "").trim();
@@ -4347,7 +4356,9 @@ ${transcript}`;
 
     function g2ComposeGlasses(active) {
       // 문장 사이 빈 줄 없이 연속 표시. 저장은 원문/번역 쌍으로 하고 표시 때 순서를 적용한다.
-      const past = g2RecentLines.map((l) => (typeof l === "string" ? l : g2BlockFromPair(l.t, l.o)));
+      // v0.1.111: 안경에는 최신 확정 문장 1개(번역 위 + 원문 괄호 아래)만 고정 표시. 이전 문장은 밀려 올라가지 않음.
+      const last = g2RecentLines.length ? g2RecentLines[g2RecentLines.length - 1] : null;
+      const past = last ? [typeof last === "string" ? last : g2BlockFromPair(last.t, last.o)] : [];
       return [...past, active].filter(Boolean).join("\n");
     }
 
@@ -5311,7 +5322,8 @@ ${transcript}`;
       if (!evenFreeze) {
         setConnectionStatus(`일시정지 중 (${getMicSourceLabel()} 유지)`, "paused");
       }
-      pushTextToEvenG2(g2ComposeGlasses("[일시정지됨]"), true);
+      // v0.1.111: 일시정지 표시는 상단 헤더의 LIVE 자리에 PAUSED로 표기 (하단 [일시정지됨] 줄 제거)
+      pushTextToEvenG2(g2ComposeGlasses(""), true);
       renderHudActive();
       if (!silent) {
         showToast("통역을 잠시 멈췄습니다. 「이어하기」를 누르면 팝업 없이 바로 재개됩니다.", "info");
