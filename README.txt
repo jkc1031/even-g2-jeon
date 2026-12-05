@@ -1,4 +1,5 @@
-Even G2 Live Translate HUD v0.1.134
+Even G2 Live Translate HUD v0.1.135
+- v0.1.135: LIVE 중 자막 업데이트가 60초 없으면 안경 본문 clear (헤더만 유지).
 - v0.1.134: 안경 화면을 헤더(위)+본문(아래) 두 컨테이너로 분리. 헤더만 바뀔 때 본문 깜빡임 없이 갱신.
 - v0.1.133: 2탭 및 PTT 대기 헤더 Working... -> 답변 준비중 변경.
 - v0.1.132: 1탭 일시정지 헤더는 PAUSED, 2탭 예상 답변 대기 헤더만 Working... 으로 분리.
