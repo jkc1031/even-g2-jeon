@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.87</title>
+  <title>Even G2 Live Translate HUD v0.1.88</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.87</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.88</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -729,6 +729,17 @@
                     <option value="bn">벵골어 (বাংলা · 음성인식 전용)</option>
                   </select>
                 </div>
+              </div>
+
+              <div class="flex items-center justify-between pt-1 mb-2.5">
+                <div>
+                  <p class="text-xs text-slate-200">양방향 통역 (한국어 ↔ 영어)</p>
+                  <p class="text-[11px] text-slate-500">끄면 한 방향만 번역 · 켜면 한·영 두 방향을 동시에 통역 (기본 OFF)</p>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer">
+                  <input id="bidiToggle" type="checkbox" class="sr-only peer" />
+                  <div class="w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500/40 border border-slate-600 peer-checked:border-emerald-400 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-200 peer-checked:after:bg-emerald-400 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+                </label>
               </div>
 
 <div>
@@ -1392,14 +1403,22 @@
       scrollHudToBottom();
     }
 
-    function isCurrentBidi() {
+    // [양방향 분리 1/3] 양방향 ON/OFF 설정 (기본 OFF)
+    let bidiEnabled = store.get("g2_bidi_enabled", "false") === "true";
+
+    function isKoEnPair() {
       const src = $("srcLangSelect") ? $("srcLangSelect").value : "";
       const dst = $("dstLangSelect") ? $("dstLangSelect").value : "";
       return (src === "ko" && dst === "en") || (src === "en" && dst === "ko");
     }
 
+    // 양방향 실제 동작 여부: 설정 ON + 한국어↔영어 쌍일 때만 true
+    function isBidiActive() {
+      return bidiEnabled && isKoEnPair();
+    }
+
     function extractRecentReplyContext() {
-      const isBidi = isCurrentBidi();
+      const isBidi = isBidiActive();
       let items = [];
 
       if (groupMode === "paragraph") {
@@ -1534,7 +1553,7 @@ ${contextText}`;
         lastVoiceTs = 0;
         preRoll = [];
         updateMainButton(true, false);
-        const isDualBidi = (activeEngineMode === "live-translate" && isBidiPairMode(activeTargetLang));
+        const isDualBidi = (activeEngineMode === "live-translate" && isBidiActive());
         const primaryOpen = isWsReady && ws && ws.readyState === WebSocket.OPEN;
         const secondaryOpen = !isDualBidi || (isWsSecondaryReady && wsSecondary && wsSecondary.readyState === WebSocket.OPEN);
         if (!primaryOpen || !secondaryOpen) {
@@ -1884,15 +1903,6 @@ ${contextText}`;
       return splitIntoSentences(text).join("\n");
     }
 
-    function isBidiPairMode(langVal) {
-      const src = $("srcLangSelect") ? $("srcLangSelect").value : "";
-      const dst = $("dstLangSelect") ? $("dstLangSelect").value : "";
-      if ((src === "ko" && dst === "en") || (src === "en" && dst === "ko")) {
-        return true;
-      }
-      return langVal === "ko-en";
-    }
-
     function getApiTargetCode(langVal) {
       if ($("dstLangSelect") && $("dstLangSelect").value) {
         return $("dstLangSelect").value;
@@ -1956,7 +1966,7 @@ ${contextText}`;
     }
 
     function isAlreadyTargetLang(text, targetLang) {
-      if (isBidiPairMode(targetLang)) return false;
+      if (isBidiActive()) return false;
       const apiLang = getApiTargetCode(targetLang);
       const cleaned = text.replace(/[\s\d\p{P}\p{S}]/gu, "");
       if (!cleaned) return true;
@@ -1992,7 +2002,7 @@ ${contextText}`;
         ? `\nRecent conversation context (for tone and pronoun continuity only; do NOT repeat it):\n${recentContext}\n`
         : "";
 
-      const basePromptText = isBidiPairMode(targetLang)
+      const basePromptText = isBidiActive()
         ? `You are a real-time bidirectional Korean-English subtitle translator for smart glasses. If the text is in Korean, translate it naturally into English. If the text is in English (or any other language), translate it naturally into Korean. Return ONLY the translated text without quotes or explanations.${contextBlock}\nText to translate: ${text}`
         : `Translate the following spoken text naturally into ${LANG_NAMES[targetLang] || "Korean"} for smart glasses subtitles. Return ONLY the translated text without quotes or explanations.${contextBlock}\nText to translate: ${text}`;
 
@@ -2130,7 +2140,7 @@ ${contextText}`;
       if (subLayoutMode === "none") {
         return showDualSub ? "below" : "none";
       }
-      if (isCurrentBidi()) return "below";
+      if (isBidiActive()) return "below";
       return subLayoutMode;
     }
 
@@ -2469,7 +2479,7 @@ ${contextText}`;
     function makeHudLine(item, fs, subFs, isBidi, showDual, effLayout) {
       const text = typeof item === "string" ? item : (item?.text || "");
       const orig = typeof item === "string" ? "" : (item?.orig || "");
-      const pair = resolveDisplayPair(text, orig, isBidi ? "ko-en" : "", showDual);
+      const pair = resolveDisplayPair(text, orig, "", showDual);
       const hasSub = Boolean(pair.sub);
       const paraCls = groupMode === "paragraph" ? " hud-para-item" : "";
 
@@ -2546,7 +2556,7 @@ ${contextText}`;
       const maxPrev = parseInt($("prevLinesRange").value, 10);
       const fs = getMainFontSize();
       const subFs = getSubFontSize();
-      const isBidi = isCurrentBidi();
+      const isBidi = isBidiActive();
       const eff = getEffectiveSubLayout();
       const displayItems = getDisplayHudItems(isBidi);
       const visiblePrev = maxPrev > 0 ? displayItems.slice(-maxPrev) : [];
@@ -2559,7 +2569,7 @@ ${contextText}`;
         visiblePrev.forEach((item) => {
           const text = typeof item === "string" ? item : (item?.text || "");
           const orig = typeof item === "string" ? "" : (item?.orig || "");
-          const pair = resolveDisplayPair(text, orig, isBidi ? "ko-en" : "", showDualSub);
+          const pair = resolveDisplayPair(text, orig, "", showDualSub);
 
           const topLine = document.createElement("div");
           topLine.className = `hud-line font-medium leading-normal tracking-tight break-keep${paraCls}`;
@@ -2610,7 +2620,7 @@ ${contextText}`;
 
       const fs = getMainFontSize();
       const subFs = getSubFontSize();
-      const isBidi = isCurrentBidi();
+      const isBidi = isBidiActive();
       const frag = document.createDocumentFragment();
       items.forEach((item) => frag.appendChild(makeHudLine(item, fs, subFs, isBidi, showDualSub, eff)));
       hudEls.prev.appendChild(frag);
@@ -2625,7 +2635,7 @@ ${contextText}`;
       let text = null;
       let opacity = "1";
       let subText = "";
-      const isBidi = isCurrentBidi();
+      const isBidi = isBidiActive();
       const eff = getEffectiveSubLayout();
       const fs = getMainFontSize();
       const subFs = getSubFontSize();
@@ -3279,7 +3289,7 @@ ${transcript}`;
 
       const cleaned = currentTranslated.trim();
       const cleanedOrig = currentOriginal.trim();
-      const isBidi = isCurrentBidi();
+      const isBidi = isBidiActive();
       isInterimActive = false;
 
       let commitTranslated = cleaned;
@@ -3776,7 +3786,7 @@ ${transcript}`;
       const effectiveLang = overrideTargetLang || getApiTargetCode(targetLang);
 
       if (engineMode === "live-translate") {
-        const isDualBidi = isBidiPairMode(targetLang);
+        const isDualBidi = isBidiActive();
         return {
           setup: {
             model: "models/" + modelName,
@@ -3809,7 +3819,7 @@ ${transcript}`;
       const srcLangCode = $("srcLangSelect") ? $("srcLangSelect").value : "auto";
       const srcLangName = (srcLangCode !== "auto") ? (LANG_NAMES[srcLangCode] || getLangShortDisplayName(srcLangCode, true)) : null;
 
-      const sysPrompt = isBidiPairMode(targetLang)
+      const sysPrompt = isBidiActive()
         ? `You are a real-time bidirectional subtitle translator for smart glasses. If the speaker speaks Korean, output ONLY the natural English translation. If the speaker speaks English (or another language), output ONLY the natural Korean translation. Never answer questions, never converse, never add commentary.`
         : (srcLangName
             ? `You are a real-time subtitle translator for smart glasses. Translate incoming ${srcLangName} speech accurately and naturally into ${targetLangName}. Output ONLY the translated text without commentary, labels, or explanations.`
@@ -3889,7 +3899,7 @@ ${transcript}`;
       sessionStartTs = performance.now();
 
       const wsUrl = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=" + encodeURIComponent(activeKey);
-      const isDualBidi = (activeEngineMode === "live-translate" && isBidiPairMode(activeTargetLang));
+      const isDualBidi = (activeEngineMode === "live-translate" && isBidiActive());
 
       const setupSocket = (socket, isSecondary) => {
         const overrideLang = isDualBidi ? (isSecondary ? "en" : "ko") : null;
@@ -5619,7 +5629,7 @@ JSON만 출력:
       updateMainButton(true, false);
       pushTextToEvenG2(G2_WAIT_TEXT, true);
 
-      const isDualBidi = (activeEngineMode === "live-translate" && isBidiPairMode(activeTargetLang));
+      const isDualBidi = (activeEngineMode === "live-translate" && isBidiActive());
       const primaryOpen = isWsReady && ws && ws.readyState === WebSocket.OPEN;
       const secondaryOpen = !isDualBidi || (isWsSecondaryReady && wsSecondary && wsSecondary.readyState === WebSocket.OPEN);
 
@@ -5747,7 +5757,7 @@ JSON만 출력:
       const step = () => {
         if (!isDemoRunning) return;
         const item = DEMO_SCRIPTS[sIdx];
-        const isBidi = isCurrentBidi();
+        const isBidi = isBidiActive();
         const dst = $("dstLangSelect") ? $("dstLangSelect").value : "en";
         const targetText = (dst === "ko" || (isBidi && sIdx % 2 === 1)) ? item.ko : item.en;
         const otherText = targetText === item.ko ? item.en : item.ko;
@@ -5971,7 +5981,7 @@ JSON만 출력:
       const srcName = src === "auto" ? "AUTO" : (LANG_NAMES[src] || src.toUpperCase());
       const dstName = LANG_NAMES[dst] || dst.toUpperCase();
       let badgeText = `${micTag} · ${srcName} ➔ ${dstName}`;
-      if (isCurrentBidi()) badgeText = `${micTag} · KO ↔ EN`;
+      if (isBidiActive()) badgeText = `${micTag} · KO ↔ EN`;
       $("hudLangBadge").textContent = badgeText;
 
       const eng = $("engineSelect").value;
@@ -6340,6 +6350,7 @@ JSON만 출력:
       $("prevLinesVal").textContent = savedPrev + "줄";
 
       $("dualSubToggle").checked = showDualSub;
+      if ($("bidiToggle")) $("bidiToggle").checked = bidiEnabled;
       if ($("cursorToggle")) $("cursorToggle").checked = store.get("g2_cursor", "true") === "true";
       $("smoothToggle").checked = smoothReveal;
       if ($("autoSummaryToggle")) {
@@ -6731,6 +6742,19 @@ JSON만 출력:
       store.set("g2_dual_sub", showDualSub);
       applySubLayoutUI(false);
     };
+
+    if ($("bidiToggle")) {
+      $("bidiToggle").onchange = () => {
+        bidiEnabled = $("bidiToggle").checked;
+        store.set("g2_bidi_enabled", bidiEnabled ? "true" : "false");
+        applySubLayoutUI(false);
+        if (typeof syncHudLabels === "function") syncHudLabels();
+        if (isRunning) {
+          activeTargetLang = resolveActiveTargetLang();
+          hotReloadSessions(`양방향 통역을 [${bidiEnabled ? "ON" : "OFF"}](으)로 전환했습니다.`);
+        }
+      };
+    }
 
     $("brightnessRange").oninput = () => {
       const v = $("brightnessRange").value;
