@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.83</title>
+  <title>Even G2 Live Translate HUD v0.1.84</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.83</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.84</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -2112,8 +2112,8 @@ ${contextText}`;
     function isEvenMicOn() {
       return store.get("g2_mic_source_v3", "even") === "even";
     }
-    let groupMode = store.get("g2_group_mode", "sentence");
-    if (!["sentence", "paragraph"].includes(groupMode)) groupMode = "sentence";
+    let groupMode = store.get("g2_group_mode", "paragraph");
+    if (!["sentence", "paragraph"].includes(groupMode)) groupMode = "paragraph";
 
     function getMainFontSize() {
       const el = $("fontSizeRange");
@@ -4252,10 +4252,8 @@ ${transcript}`;
       // PTT 마이크 입력 중일 때 PC 마이크 입력도 PTT 버퍼로 수집
       if (ptQaState.active && ptQaState.status === "listening") {
         ptMicLevel = Math.max(rms, ptMicLevel * 0.6);
-        if (rms >= PTT_VOICE_THRESH) pttLastVoiceAt = Date.now();
         ptSpeechPeak = Math.max(ptSpeechPeak, rms);
         ptAudioChunks.push(int16);
-        pttLiveSendPcm(int16, false);
         return;
       }
       if (isPaused) return;
@@ -4674,10 +4672,8 @@ ${transcript}`;
           if (ptQaState.active && ptQaState.status === "listening") {
             const lv = measurePcmLevel(pcm);
             ptMicLevel = Math.max(lv, ptMicLevel * 0.6);
-            if (lv >= PTT_VOICE_THRESH) pttLastVoiceAt = Date.now();
             ptSpeechPeak = Math.max(ptSpeechPeak, lv);
             ptAudioChunks.push(pcm);
-            { const u8g = pcm instanceof Uint8Array ? pcm : new Uint8Array(pcm); const ng = u8g.byteLength >> 1; pttLiveSendPcm(new Int16Array(u8g.slice(0, ng * 2).buffer), true); }
             return;
           }
           if (!isRunning || isPaused) return;
@@ -4837,14 +4833,6 @@ ${transcript}`;
     function ptComposeGlassesListeningHud() {
       const on = Math.round(Math.max(0, Math.min(1, ptMicLevel)) * 8);
       const meter = "|".repeat(on) + ".".repeat(8 - on);
-      const en = (pttLiveEn || "").replace(/\s+/g, " ").trim();
-      // v0.1.83: 영어 구간에도 화면은 평소와 동일하게 유지 (번역문 원문 보존, 안내 문구 없음)
-      if (PTT_LIVE_TRANSLATE && en) {
-        const tail = en.length > 120 ? "..." + en.slice(-120) : en;
-        const ko = (pttLiveText || "").replace(/\s+/g, " ").trim();
-        const koTail = ko ? (ko.length > 60 ? "..." + ko.slice(-60) : ko) : "";
-        return `[마이크 입력중..] ${meter}\n${tail}` + (koTail ? `\n(${koTail})` : "");
-      }
       return `[마이크 입력중..] ${meter}\n(한국어로 편하게 말씀하세요)\n손을 떼면 AI 추천 영어 표현이 나옵니다.`;
     }
 
@@ -4858,13 +4846,6 @@ ${transcript}`;
         if (!ptQaState.active || ptQaState.status !== "listening") {
           stopPtMicMeter();
           return;
-        }
-        if (pttSkipEn && Date.now() - pttLastVoiceAt >= PTT_SILENCE_RESUME_MS) {
-          pttSkipManual = false;
-          pttSkipEn = false;
-          pttBreakNext = true;
-          pttClearNext = true;
-          console.log("[R1 PTT] 무음 감지: 한국어 번역 자동 재개");
         }
         if (Date.now() - lastPtGlassesMeterPush >= 350) {
           lastPtGlassesMeterPush = Date.now();
@@ -4981,10 +4962,29 @@ R1 링을 길게 누른 동안 사용자가 한국어로 말한 내용 전체를
 1. en: 말한 내용 전체를 담은 영어 한 문장. 연결어(and, but, so, because)로 잇고 마침표는 한 번만.
 2. 내용을 빼지 말 것. 쉬운 구어체 단어만 사용(중학교 수준).
 3. ko_natural: en의 자연스러운 한국어 번역.
-4. similar: 같은 뜻의 다른 영어 한 문장 1개와 그 한국어 번역.
+4. similar: 같은 뜻의 다른 영어 문장 2개와 각각의 한국어 번역. 서로 다른 표현으로 만들 것.
 ${isCorrectionEnabled() ? "5. 입력은 음성인식 결과라 오류가 있을 수 있음. 명백한 STT 오류(비슷한 발음, 띄어쓰기, 중복 단어)만 말하려던 문장으로 바로잡아 영작. 맞는 문장은 바꾸지 말 것. 의미를 바꾸거나 정보를 더하지 말 것." : ""}
 JSON만 출력:
-{"en":"...","ko_natural":"...","similar":[{"en":"...","ko_natural":"..."}]}${fallbackText ? `\n사용자 입력 텍스트: "${fallbackText}"` : ""}`;
+{"en":"...","ko_natural":"...","similar":[{"en":"...","ko_natural":"..."},{"en":"...","ko_natural":"..."}]}${fallbackText ? `\n사용자 입력 텍스트: "${fallbackText}"` : ""}`;
+    }
+
+    function showPttResultOnWeb(lines) {
+      let el = document.getElementById("pttResultPanel");
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "pttResultPanel";
+        el.title = "눌러서 닫기";
+        el.style.cssText = "position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;max-width:min(92vw,560px);background:#111827;color:#f9fafb;border-radius:12px;padding:14px 16px;font-size:15px;line-height:1.7;box-shadow:0 8px 24px rgba(0,0,0,.35);white-space:pre-line;cursor:pointer;";
+        el.addEventListener("click", () => { el.style.display = "none"; });
+        document.body.appendChild(el);
+      }
+      el.textContent = lines.join("\n");
+      el.style.display = "block";
+    }
+
+    function hidePttResultOnWeb() {
+      const el = document.getElementById("pttResultPanel");
+      if (el) el.style.display = "none";
     }
 
     async function askGeminiForKoreanToEnglish(audioChunks, fallbackText = "") {
@@ -5019,37 +5019,27 @@ JSON만 출력:
       }
 
       const pttT0 = performance.now();
-      let pttMainLines = [];
-      let pttShownMain = false;
-      let pttShownSim = false;
+      let pttShownCount = 0;
       const pttEnRe = /"en"\s*:\s*"((?:[^"\\]|\\.)*)"/;
       const pttKoRe = /"ko_natural"\s*:\s*"((?:[^"\\]|\\.)*)"/;
       const pttDecode = (x) => { try { return JSON.parse(`"${x}"`); } catch (e) { return x; } };
       const pttWrapKo = (t) => { const v = String(t || "").trim(); return v.startsWith("(") ? v : `(${v})`; };
-      // 스트리밍 중: 메인 문장(en+ko_natural) 완성 즉시 표시 → 유사 문장 완성 시 두 번째 문장 추가 표시
+      // 스트리밍 중: 완성된 영어+한글 쌍이 늘어날 때마다 안경 화면 갱신 (메인 1 + 유사 2)
       const onPartial = (acc) => {
         if (!evenBridge) return;
-        if (!pttShownMain) {
-          const m = acc.match(pttEnRe);
-          const k = acc.match(pttKoRe);
-          if (m && k && k.index > m.index) {
-            pttShownMain = true;
-            pttMainLines = ["[AI 영작 · 1번: 통역 복귀]", pttDecode(m[1]).trim(), `   ${pttWrapKo(pttDecode(k[1]))}`];
-            pushTextToEvenG2(pttMainLines.join("\n"), true, true);
-          }
-          return;
+        const enMatches = [...acc.matchAll(new RegExp(pttEnRe.source, "g"))];
+        const items = [];
+        for (let i = 0; i < enMatches.length; i++) {
+          const m = enMatches[i];
+          const end = i + 1 < enMatches.length ? enMatches[i + 1].index : acc.length;
+          const k = acc.slice(m.index + m[0].length, end).match(pttKoRe);
+          if (!k) break;
+          items.push({ en: pttDecode(m[1]).trim(), ko: pttDecode(k[1]) });
         }
-        if (!pttShownSim) {
-          const i = acc.indexOf('"similar"');
-          if (i < 0) return;
-          const sub = acc.slice(i);
-          const m = sub.match(pttEnRe);
-          const k = sub.match(pttKoRe);
-          if (m && k && k.index > m.index) {
-            pttShownSim = true;
-            pushTextToEvenG2([...pttMainLines, `· ${pttDecode(m[1]).trim()}`, `   ${pttWrapKo(pttDecode(k[1]))}`].join("\n"), true, true);
-          }
-        }
+        if (items.length === 0 || items.length === pttShownCount) return;
+        pttShownCount = items.length;
+        const lines = ["[AI 영작 · 1번: 통역 복귀]", ...items.map((it) => `${it.en} ${pttWrapKo(it.ko)}`)];
+        pushTextToEvenG2(lines.join("\n"), true, true);
       };
       try {
         const pttUrl = (k) => `https://generativelanguage.googleapis.com/v1beta/models/${getReplyModelId()}:streamGenerateContent?alt=sse&key=${encodeURIComponent(k)}`;
@@ -5081,13 +5071,13 @@ JSON만 출력:
         const cleaned = rawText.replace(/^```(?:json)?\s*/i, "").replace(/```$/i, "").trim();
         const parsed = JSON.parse(cleaned);
         console.log(`[PTT 응답시간] ${Math.round(performance.now() - pttT0)}ms`);
-        // 메인 한 문장(en) + 유사 문장(similar) 최대 1개 (총 2문장). 없으면 예전 pairs/suggestions 형식으로 대체
+        // 메인 한 문장(en) + 유사 문장(similar) 2개 = 총 3문장. 없으면 예전 pairs/suggestions 형식으로 대체
         let list = [];
         if (parsed && typeof parsed.en === "string" && parsed.en.trim()) {
           const mainItem = { en: parsed.en.trim(), ko: parsed.korean || "", ko_natural: parsed.ko_natural || "" };
           const similarItems = (Array.isArray(parsed.similar) ? parsed.similar : [])
             .filter((x) => x && typeof x.en === "string" && x.en.trim())
-            .slice(0, 1)
+            .slice(0, 2)
             .map((x) => ({ en: x.en.trim(), ko: "", ko_natural: x.ko_natural || "" }));
           list = [mainItem, ...similarItems];
         } else if (Array.isArray(parsed?.pairs)) {
@@ -5103,14 +5093,9 @@ JSON만 출력:
         ptQaState.status = "answered";
         ptQaState.korean = parsed.korean || fallbackText || "한국어 음성";
 
-        // 안경 화면: 머리글 + 영어 한 문장 + 자연스러운 한국어 번역 (한 문장 원칙)
-        const wrapKo = (t) => { const v = String(t || "").trim(); return v.startsWith("(") ? v : `(${v})`; };
-        list = list.slice(0, 2);
-        const main = list[0];
-        const lines = ["[AI 영작 · 1번: 통역 복귀]", main.en, `   ${wrapKo(main.ko_natural || main.ko)}`];
-        list.slice(1).forEach((alt) => {
-          lines.push(`· ${alt.en}`, `   ${wrapKo(alt.ko_natural)}`);
-        });
+        // 안경/웹 공통: 머리글 + "영어 문장 (한글 번역)" 한 줄씩 (메인 1 + 유사 2)
+        list = list.slice(0, 3);
+        const lines = ["[AI 영작 · 1번: 통역 복귀]", ...list.map((it) => `${it.en} ${pttWrapKo(it.ko_natural || it.ko)}`)];
 
         const glassesText = lines.join("\n");
         ptQaState.answerText = glassesText;
@@ -5118,7 +5103,8 @@ JSON만 출력:
         if (evenBridge) {
           pushTextToEvenG2(glassesText, true, true);
         }
-        showToast("영어 표현 2개가 안경에 표시되었습니다. (R1 1번 터치 시 복귀)", "info");
+        showPttResultOnWeb(lines);
+        showToast("영어 표현 3문장이 안경과 웹에 표시되었습니다. (R1 1번 터치 시 복귀)", "info");
       } catch (err) {
         console.error("[PTT Gemini Error]", err);
         ptQaState.status = "answered";
@@ -5128,249 +5114,16 @@ JSON만 출력:
       }
     }
 
-    // ===== PTT 하이브리드: 누르는 동안 Live 받아쓰기 → 떼는 순간 flash-lite 영작 =====
-    const PTT_LIVE_MODEL = "gemini-3.5-live-translate-preview";
-    const PTT_LIVE_TRANSLATE = true; // true: 누르는 동안 영어 실시간 자막 / false: 받아쓰기 전용
-    let pttLiveWs = null;
-    let pttLiveReady = false;
-    let pttLiveQueue = [];
-    let pttLiveText = "";
-    let pttLiveEn = "";
-    let pttLiveEnFinal = "";
-    let pttSkipEn = false; // v0.1.83: 영어로 말하는 구간 = 번역/버퍼 제외 (대기)
-    let pttSkipManual = false; // v0.1.83: 링 누른 중 1탭으로 켜는 수동 영어 구간
     const PTT_VOICE_THRESH = 0.012; // v0.1.83: 이 크기 이상이면 "소리 있음"
-    const PTT_SILENCE_RESUME_MS = 1000; // v0.1.83: 영어 구간에서 이 시간 이상 무음이면 한국어 번역 자동 재개
-    let pttLastVoiceAt = 0;
-    let pttBreakNext = false; // v0.1.83: 영어 구간 후 한글 재개 시 줄 바꿈 표시
-    let pttClearNext = false; // v0.1.83: 무음 자동 재개 후 다음 한글이 오면 기존 한글 원문 비우기
-    let pttLiveStartTs = 0;
-    let pttLiveFirstEnLogged = false;
-    let pttLiveLastTs = 0;
 
-    function closePttLiveSession() {
-      stopPttPreTimer();
-      const s = pttLiveWs;
-      pttLiveWs = null;
-      pttLiveReady = false;
-      pttLiveQueue = [];
-      if (s) { try { s.close(); } catch (e) {} }
-    }
 
-    function openPttLiveSession() {
-      closePttLiveSession();
-      pttLiveText = "";
-      pttLiveEn = "";
-      pttLiveEnFinal = "";
-      pttSkipEn = false;
-      pttSkipManual = false;
-      pttLiveStartTs = performance.now();
-      pttLiveFirstEnLogged = false;
-      pttLiveLastTs = 0;
-      const key = (activeKey || getFallbackKeyFromInput() || "").trim();
-      if (!key) return;
-      let socket;
-      try {
-        socket = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=" + encodeURIComponent(key));
-      } catch (e) {
-        console.warn("[PTT Live] 연결 실패:", e);
-        return;
-      }
-      pttLiveWs = socket;
-      socket.onopen = () => {
-        socket.send(JSON.stringify({
-          setup: {
-            model: "models/" + PTT_LIVE_MODEL,
-            generationConfig: PTT_LIVE_TRANSLATE
-              ? { responseModalities: ["AUDIO"], translationConfig: { targetLanguageCode: "en-US", echoTargetLanguage: false } }
-              : { responseModalities: ["AUDIO"] },
-            inputAudioTranscription: {},
-            ...(PTT_LIVE_TRANSLATE ? { outputAudioTranscription: {} } : {})
-          }
-        }));
-      };
-      socket.onmessage = async (ev) => {
-        let msg;
-        try {
-          const raw = ev.data instanceof Blob ? await ev.data.text() : ev.data;
-          msg = JSON.parse(raw);
-        } catch (e) { return; }
-        if (msg.setupComplete && pttLiveWs === socket) {
-          pttLiveReady = true;
-          const q = pttLiveQueue;
-          pttLiveQueue = [];
-          q.forEach((payload) => socket.send(payload));
-          return;
-        }
-        const sc = msg.serverContent || {};
-        const t = sc.inputTranscription && sc.inputTranscription.text;
-        if (t && pttLiveWs === socket && !pttSkipManual) {
-          if (/[가-힣]/.test(t)) {
-            if (pttClearNext) {
-              pttLiveText = "";
-              pttLiveEn = "";
-              pttClearNext = false;
-              console.log("[R1 PTT] 영어 후 한글 복귀: 기존 한글 원문 및 화면 영어 초기화");
-            }
-            if ((pttSkipEn || pttBreakNext) && pttLiveText.trim()) pttLiveText += "\n";
-            pttBreakNext = false;
-            pttSkipEn = false;
-            pttLiveText += t;
-            pttLiveLastTs = performance.now();
-          } else if (/[A-Za-z]/.test(t)) {
-            pttSkipEn = true; // 영어 구간 시작: 원문 버퍼에 넣지 않음
-          } else if (!pttSkipEn) {
-            pttLiveText += t; // 숫자/기호만 온 조각은 현재 구간 따라감
-            pttLiveLastTs = performance.now();
-          }
-        }
-        const en = (sc.outputAudioTranscription && sc.outputAudioTranscription.text) || (sc.outputTranscription && sc.outputTranscription.text);
-        if (en && pttLiveWs === socket && !pttSkipEn) {
-          if (!pttLiveFirstEnLogged) {
-            pttLiveFirstEnLogged = true;
-            console.log(`[PTT Live 자막] 첫 영어 도착 ${Math.round(performance.now() - pttLiveStartTs)}ms`);
-          }
-          pttLiveEn += en;
-          pttLiveLastTs = performance.now();
-        }
-      };
-      socket.onerror = () => {};
-      socket.onclose = () => { if (pttLiveWs === socket) pttLiveReady = false; };
-    }
 
-    // 16kHz PCM 조각을 Live 받아쓰기 연결로 전송 (연결 준비 전에는 대기열에 보관)
-    function pttLiveSendPcm(int16, is16k = false) {
-      const socket = pttLiveWs;
-      if (!socket || socket.readyState !== WebSocket.OPEN) return;
-      const pcm16k = (!is16k && audioRate && audioRate !== 16000) ? resampleTo16k(int16, audioRate) : int16;
-      const payload = JSON.stringify({
-        realtimeInput: { mediaChunks: [{ mimeType: "audio/pcm;rate=16000", data: int16ToBase64(pcm16k) }] }
-      });
-      if (!pttLiveReady) { pttLiveQueue.push(payload); return; }
-      socket.send(payload);
-    }
 
-    // 떼는 순간: 남은 조각 전송 → 받아쓰기 완료 대기 → 한국어 텍스트 반환 (실패 시 빈 문자열)
-    function pttLiveFinish(timeoutMs = 3000) {
-      return new Promise((resolve) => {
-        const socket = pttLiveWs;
-        if (!socket || socket.readyState !== WebSocket.OPEN) { closePttLiveSession(); return resolve(""); }
-        if (pttLiveReady) {
-          const q = pttLiveQueue;
-          pttLiveQueue = [];
-          q.forEach((payload) => socket.send(payload));
-        }
-        socket.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
-        const started = performance.now();
-        const timer = setInterval(() => {
-          const now = performance.now();
-          const quiet = pttLiveLastTs && now - pttLiveLastTs > 450;
-          const closed = socket.readyState !== WebSocket.OPEN;
-          if (quiet || closed || now - started > timeoutMs) {
-            clearInterval(timer);
-            const text = pttLiveText.trim();
-            pttLiveEnFinal = pttLiveEn.replace(/\s+/g, " ").trim();
-            closePttLiveSession();
-            resolve(text);
-          }
-        }, 100);
-      });
-    }
 
     // ===== v0.1.83: 누르는 동안 백그라운드 미리 영작 → 떼는 순간 즉시 표시 =====
-    let pttPre = { key: "", pending: false, promise: null, parsed: null };
-    let pttPreTimer = null;
-    const pttNorm = (x) => String(x || "").replace(/[\s.,!?'"~]/g, "").toLowerCase();
-    function stopPttPreTimer() { if (pttPreTimer) { clearInterval(pttPreTimer); pttPreTimer = null; } }
-    function startPttPreTimer() {
-      stopPttPreTimer();
-      pttPre = { key: "", pending: false, promise: null, parsed: null };
-      pttPreTimer = setInterval(pttPreTick, 300);
-    }
-    function pttPreTick() {
-      if (!ptQaState.active || ptQaState.status !== "listening") { stopPttPreTimer(); return; }
-      if (pttPre.pending) return;
-      const text = pttLiveText.trim();
-      if (text.length < 2) return;
-      if (performance.now() - pttLiveLastTs < 800) return; // 아직 말하는 중이면 대기
-      const key = pttNorm(text);
-      if (!key || key === pttPre.key) return;
-      const slot = { key, pending: true, promise: null, parsed: null };
-      pttPre = slot;
-      const t0 = performance.now();
-      slot.promise = pttFetchJson(text).then((p) => {
-        if (slot.key === key) slot.parsed = p;
-        console.log(`[PTT 미리 영작] ${Math.round(performance.now() - t0)}ms`);
-      }).catch((e) => {
-        console.warn("[PTT 미리 영작 실패]", e);
-        if (slot.key === key) slot.key = "";
-      }).finally(() => { slot.pending = false; });
-    }
 
-    // 미리 영작용 non-stream 호출 (텍스트만 전송, 프롬프트는 본 영작과 동일)
-    async function pttFetchJson(koText) {
-      const apiKey = (activeKey || getFallbackKeyFromInput() || "").trim();
-      if (!apiKey) throw new Error("API 키 없음");
-      const prompt = buildPttPrompt(koText);
-      const url = (k) => `https://generativelanguage.googleapis.com/v1beta/models/${getReplyModelId()}:generateContent?key=${encodeURIComponent(k)}`;
-      const body = (thinkOff) => JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.7,
-          maxOutputTokens: 400,
-          responseMimeType: "application/json",
-          ...(thinkOff ? { thinkingConfig: { thinkingBudget: 0 } } : {})
-        }
-      });
-      const headers = { "Content-Type": "application/json" };
-      const snap = new Map(keyCooldownMap);
-      let res = await fetchWithKeyFailover(url, { method: "POST", headers, body: body(!pttThinkingUnsupported) });
-      if (res.status === 400 && !pttThinkingUnsupported) {
-        keyCooldownMap.clear();
-        snap.forEach((v, k) => keyCooldownMap.set(k, v));
-        pttThinkingUnsupported = true;
-        res = await fetchWithKeyFailover(url, { method: "POST", headers, body: body(false) });
-      }
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      const txt = ((data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || []).map((q) => q.text || "").join("");
-      const cleaned = txt.replace(/^```(?:json)?\s*/i, "").replace(/```$/i, "").trim();
-      return JSON.parse(cleaned);
-    }
 
-    // 완성된 영작 결과(parsed)를 안경 화면에 표시 (메인 + 유사 문장 1개)
-    function pttShowParsed(parsed, fallbackText) {
-      let list = [];
-      if (parsed && typeof parsed.en === "string" && parsed.en.trim()) {
-        const mainItem = { en: parsed.en.trim(), ko: parsed.korean || "", ko_natural: parsed.ko_natural || "" };
-        const similarItems = (Array.isArray(parsed.similar) ? parsed.similar : [])
-          .filter((x) => x && typeof x.en === "string" && x.en.trim())
-          .slice(0, 1)
-          .map((x) => ({ en: x.en.trim(), ko: "", ko_natural: x.ko_natural || "" }));
-        list = [mainItem, ...similarItems];
-      }
-      if (!list.length) throw new Error("추천 표현을 파싱하지 못했습니다.");
-      ptQaState.status = "answered";
-      ptQaState.korean = parsed.korean || fallbackText || "한국어 음성";
-      const wrapKo = (t) => { const v = String(t || "").trim(); return v.startsWith("(") ? v : `(${v})`; };
-      const main = list[0];
-      const lines = ["[AI 영작 · 1번: 통역 복귀]", main.en, `   ${wrapKo(main.ko_natural || main.ko)}`];
-      list.slice(1).forEach((alt) => { lines.push(`· ${alt.en}`, `   ${wrapKo(alt.ko_natural)}`); });
-      const glassesText = lines.join("\n");
-      ptQaState.answerText = glassesText;
-      if (evenBridge) pushTextToEvenG2(glassesText, true, true);
-      showToast("영어 표현 2개가 안경에 표시되었습니다. (R1 1번 터치 시 복귀)", "info");
-    }
 
-    // v0.1.83: 링 누른 중 1탭 = 영어 구간 켜기/끄기
-    function togglePttManualSkip() {
-      pttSkipManual = !pttSkipManual;
-      pttLastVoiceAt = Date.now();
-      pttSkipEn = pttSkipManual;
-      pttBreakNext = true;
-      if (evenBridge) pushTextToEvenG2(ptComposeGlassesListeningHud(), true, true);
-      console.log("[R1 PTT] 영어 구간 수동 토글:", pttSkipManual ? "ON(무시)" : "OFF(번역)");
-    }
 
     function handlePtLongPressStart() {
       if (isR1Holding) return;
@@ -5378,8 +5131,7 @@ JSON만 출력:
       ptAudioChunks = [];
       ptSpeechPeak = 0;
       ptQaState = { active: true, status: "listening", korean: "", answerText: "" };
-      openPttLiveSession();
-      startPttPreTimer();
+      hidePttResultOnWeb();
 
       // 통역이 실행 중이었다면 사용자 한국어 발화 충돌 방지를 위해 잠시 일시정지
       if (isRunning && !isPaused) {
@@ -5413,35 +5165,9 @@ JSON만 출력:
       ptAudioChunks = [];
       const hasAudio = chunks.length > 0 && ptSpeechPeak >= 0.005;
       if (hasAudio) {
-        const liveWaitT0 = performance.now();
-        stopPttPreTimer();
-        pttLiveFinish().then(async (koText) => {
-          console.log(`[PTT 받아쓰기 대기] ${Math.round(performance.now() - liveWaitT0)}ms`);
-          const draft = (pttLiveEnFinal || "").trim();
-          console.log(`[PTT Live 자막] 초안 ${draft ? draft.length + "자" : "없음(영작 경로로 대체)"}`);
-          if (PTT_LIVE_TRANSLATE && draft.length >= 2 && evenBridge) {
-            pushTextToEvenG2(`[실시간 번역 · 정리 중..]\n${draft}`, true, true);
-          }
-          if (koText && koText.length >= 2) {
-            const k = pttNorm(koText);
-            if (pttPre.key && pttPre.key === k) {
-              if (pttPre.pending && pttPre.promise) await pttPre.promise;
-              if (pttPre.key === k && pttPre.parsed) {
-                try {
-                  console.log("[PTT 캐시 적중] 떼는 순간 즉시 표시");
-                  pttShowParsed(pttPre.parsed, koText);
-                  return;
-                } catch (e) { console.warn("[PTT 캐시 표시 실패]", e); }
-              }
-            }
-            askGeminiForKoreanToEnglish([], koText);
-          } else {
-            askGeminiForKoreanToEnglish(chunks, "");
-          }
-        });
-      } else {
-        closePttLiveSession();
+        askGeminiForKoreanToEnglish(chunks, "");
         // 음성이 너무 작거나 없었을 때 안내
+      } else {
         ptQaState.status = "answered";
         const noVoiceMsg = "[소리가 작아요]\nR1을 꾹 누른 채 크게 말씀해 주세요.\n(1번 터치: 통역 복귀)";
         if (evenBridge) pushTextToEvenG2(noVoiceMsg, true, true);
@@ -5544,7 +5270,6 @@ JSON만 출력:
         clearTimeout(r1GlassTimer);
         r1GlassTimer = null;
         if (ptQaState.active && ptQaState.status === "listening") {
-          togglePttManualSkip();
           return;
         }
         r1SafeCall(handleR1SingleTap, "single");
@@ -6523,10 +6248,10 @@ JSON만 출력:
       // Legacy selector removed in favor of srcLangSelect / dstLangSelect
 
       // 기본 언어: AUTO -> 한국어 강제 보장 (구버전 캐시 초기화)
-      const savedSrc = store.get("g2_src_lang_v4", "auto");
+      const savedSrc = store.get("g2_src_lang_v4", "en");
       if ($("srcLangSelect")) {
         const validSrcs = Array.from($("srcLangSelect").options).map((o) => o.value);
-        $("srcLangSelect").value = validSrcs.includes(savedSrc) ? savedSrc : "auto";
+        $("srcLangSelect").value = validSrcs.includes(savedSrc) ? savedSrc : "en";
       }
 
       const savedDst = store.get("g2_dst_lang_v4", "ko");
