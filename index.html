@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.74</title>
+  <title>Even G2 Live Translate HUD v0.1.75</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.74</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.75</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1943,15 +1943,18 @@ ${contextText}`;
       // main (좌/상/상행) = 원문(o || t), sub (우/하/하행) = 번역문(t)
       // 반전 모드 (isOrderSwapped === true):
       // main (좌/상/상행) = 번역문(t || o), sub (우/하/하행) = 원문(o)
+      // 분할없음(줄 아래) 보조 자막만 괄호로 감싸기: 기본 "한글 / (영어)", 반전 "영어 / (한글)"
+      const wrapSubParen = getEffectiveSubLayout() === "below";
+      const paren = (v) => (wrapSubParen && v && !(v.startsWith("(") && v.endsWith(")")) ? `(${v})` : v);
       if (isOrderSwapped) {
         return {
           main: t || o,
-          sub: hasSub ? o : ""
+          sub: hasSub ? paren(o) : ""
         };
       }
       return {
         main: o || t,
-        sub: hasSub ? t : ""
+        sub: hasSub ? paren(t) : ""
       };
     }
 
@@ -4835,7 +4838,9 @@ ${transcript}`;
       const en = (pttLiveEn || "").replace(/\s+/g, " ").trim();
       if (PTT_LIVE_TRANSLATE && en) {
         const tail = en.length > 120 ? "..." + en.slice(-120) : en;
-        return `[마이크 입력중..] ${meter}\n[실시간 영어]\n${tail}`;
+        const ko = (pttLiveText || "").replace(/\s+/g, " ").trim();
+        const koTail = ko ? (ko.length > 60 ? "..." + ko.slice(-60) : ko) : "";
+        return `[마이크 입력중..] ${meter}\n${tail}` + (koTail ? `\n(${koTail})` : "");
       }
       return `[마이크 입력중..] ${meter}\n(한국어로 편하게 말씀하세요)\n손을 떼면 AI 추천 영어 표현이 나옵니다.`;
     }
@@ -5237,7 +5242,7 @@ JSON만 출력:
       });
     }
 
-    // ===== v0.1.74: 누르는 동안 백그라운드 미리 영작 → 떼는 순간 즉시 표시 =====
+    // ===== v0.1.75: 누르는 동안 백그라운드 미리 영작 → 떼는 순간 즉시 표시 =====
     let pttPre = { key: "", pending: false, promise: null, parsed: null };
     let pttPreTimer = null;
     const pttNorm = (x) => String(x || "").replace(/[\s.,!?'"~]/g, "").toLowerCase();
