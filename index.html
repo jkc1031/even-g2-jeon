@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.60</title>
+  <title>Even G2 Live Translate HUD v0.1.62</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.60</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.62</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -274,7 +274,7 @@
       </button>
       <span id="topStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800/90 text-slate-300 border border-slate-700/70">
         <span id="topStatusDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
-        <span id="topStatusText">대기 중</span>
+        <span id="topStatusText">통역 대기 중</span>
       </span>
     </div>
   </header>
@@ -458,7 +458,7 @@
           <div class="flex items-center justify-between mb-2.5">
             <div>
               <p class="text-xs font-semibold text-slate-100">영어통역</p>
-              <p id="phoneSubStatus" class="text-[11px] text-slate-400 mt-0.5">연결 대기 중</p>
+              <p id="phoneSubStatus" class="text-[11px] text-slate-400 mt-0.5">통역 대기 중</p>
             </div>
             <div class="flex items-center gap-1.5">
               <span id="evenSoundState" class="text-[10px] font-semibold"></span>
@@ -1387,7 +1387,7 @@
       const loading = $("hudReplyLoading");
       if (loading) loading.classList.add("hidden");
       if (overlay) overlay.classList.add("hidden");
-      pushTextToEvenG2(g2ComposeGlasses("") || "실시간 통역 대기 중", true, true);
+      pushTextToEvenG2(g2ComposeGlasses("") || G2_WAIT_TEXT, true, true);
       updateR1FooterGuide();
       scrollHudToBottom();
     }
@@ -1557,7 +1557,7 @@ ${contextText}`;
         ? currentTranslated
         : (stableBuffer && stableBuffer.trim())
         ? stableBuffer
-        : "[실시간 통역]\n상대방의 음성을 듣고 있습니다...";
+        : G2_WAIT_TEXT;
       if (evenBridge) {
         Promise.resolve(pushTextToEvenG2(returnHudText, true, true)).catch((e) => console.warn("안경 복귀 전송 실패:", e));
         if (selectedMicSource === "even" && !evenAudioActive && window.EvenSDK) {
@@ -2649,12 +2649,12 @@ ${contextText}`;
           subText = formatLiveParagraphs(pair.sub);
         } else if (isRunning && hudLines.length === 0) {
           const micTitle = getMicSourceLabel();
-          text = isWsReady ? `${micTitle} 듣는 중...` : `${micTitle} 연결 중...`;
+          text = isWsReady ? "통역 대기 중" : `${micTitle} 연결 중...`;
           opacity = "0.85";
         }
       } else if (isRunning && hudLines.length === 0) {
         const micTitle = getMicSourceLabel();
-          text = isWsReady ? `${micTitle} 듣는 중...` : `${micTitle} 연결 중...`;
+          text = isWsReady ? "통역 대기 중" : `${micTitle} 연결 중...`;
         opacity = "0.85";
       } else if (isRunning || isDemoRunning) {
         text = "";
@@ -4446,7 +4446,9 @@ ${transcript}`;
 
     // 안경 화면 30초 무입력 초기화: 새 음성이 없으면 이전 자막을 비우고 좌측 상단에 대기 문구만 표시
     const G2_IDLE_CLEAR_MS = 30000;
-    const G2_IDLE_TEXT = "실시간 통역 대기 중";
+    // 안경 대기 문구 (시작, 빈 화면, 30초 초기화, 재개, AI 복귀 공통)
+    const G2_WAIT_TEXT = "통역 대기 중";
+    const G2_IDLE_TEXT = G2_WAIT_TEXT;
     let g2IdleTimer = null;
     let g2LastActiveText = "";
     function g2ArmIdleTimer() {
@@ -4530,7 +4532,7 @@ ${transcript}`;
       }
     }
 
-    function makeG2ContainerPayload(content = "실시간 통역 대기 중") {
+    function makeG2ContainerPayload(content = G2_WAIT_TEXT) {
       const sdk = window.EvenSDK;
       const textPropData = {
         containerID: 1,
@@ -4539,7 +4541,7 @@ ${transcript}`;
         yPosition: 0,
         width: 576,
         height: 288,
-        content: content || "실시간 통역 대기 중",
+        content: content || G2_WAIT_TEXT,
         isEventCapture: 1
       };
 
@@ -4555,7 +4557,7 @@ ${transcript}`;
     // 시작 페이지(createStartUpPageContainer)는 앱 세션당 한 번만 생성 가능.
     // 두 번째 호출은 결과 1(invalid)로 거부되므로 한 번만 시도한다.
     let evenG2StartupAttempted = false;
-    async function initG2StartupScreen(bridge, initialText = "실시간 통역 대기 중") {
+    async function initG2StartupScreen(bridge, initialText = G2_WAIT_TEXT) {
       if (!bridge || evenG2StartupAttempted) return;
       evenG2StartupAttempted = true;
       try {
@@ -4627,7 +4629,7 @@ ${transcript}`;
       if (!sdk || typeof sdk.waitForEvenAppBridge !== "function") return null;
       try {
         evenBridge = await sdk.waitForEvenAppBridge();
-        await initG2StartupScreen(evenBridge, "실시간 통역 대기 중");
+        await initG2StartupScreen(evenBridge, G2_WAIT_TEXT);
         return evenBridge;
       } catch (e) {
         console.warn("EvenAppBridge 연결 실패:", e);
@@ -4648,7 +4650,7 @@ ${transcript}`;
       try {
         evenBridge = await sdk.waitForEvenAppBridge();
         // audioControl(Glasses)는 시작 페이지 생성이 성공한 뒤에만 동작 (SDK 요구사항)
-        await initG2StartupScreen(evenBridge, "실시간 통역 대기 중");
+        await initG2StartupScreen(evenBridge, G2_WAIT_TEXT);
         await evenBridge.audioControl(true, sdk.AudioInputSource.Glasses);
         evenAudioActive = true;
         if (!evenEventBound) evenBridge.onEvenHubEvent((ev) => {
@@ -5462,7 +5464,7 @@ ${transcript}`;
       preRoll = [];
 
       updateMainButton(true, false);
-      pushTextToEvenG2("듣는 중...", true);
+      pushTextToEvenG2(G2_WAIT_TEXT, true);
 
       const isDualBidi = (activeEngineMode === "live-translate" && isBidiPairMode(activeTargetLang));
       const primaryOpen = isWsReady && ws && ws.readyState === WebSocket.OPEN;
@@ -5533,7 +5535,7 @@ ${transcript}`;
 
       resetAudioMeter();
       updateMainButton(false, false);
-      setConnectionStatus(keepHudMsg ? "연결이 종료되었습니다" : "대기 중", keepHudMsg ? "error" : "idle");
+      setConnectionStatus(keepHudMsg ? "연결이 종료되었습니다" : "통역 대기 중", keepHudMsg ? "error" : "idle");
 
       if (!keepHudMsg && hudLines.length === 0) {
         setHudTextImmediate("우측 설정에서 마이크 입력 선택 후 대화시작을 누르세요");
@@ -5624,7 +5626,7 @@ ${transcript}`;
       $("btnDemo").textContent = "HUD 데모 테스트";
       resetAudioMeter();
       if (!isRunning) {
-        setConnectionStatus("대기 중", "idle");
+        setConnectionStatus("통역 대기 중", "idle");
         renderHudActive();
       }
     }
