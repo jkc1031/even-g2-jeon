@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.88</title>
+  <title>Even G2 Live Translate HUD v0.1.89</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.88</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.89</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -733,8 +733,8 @@
 
               <div class="flex items-center justify-between pt-1 mb-2.5">
                 <div>
-                  <p class="text-xs text-slate-200">양방향 통역 (한국어 ↔ 영어)</p>
-                  <p class="text-[11px] text-slate-500">끄면 한 방향만 번역 · 켜면 한·영 두 방향을 동시에 통역 (기본 OFF)</p>
+                  <p class="text-xs text-slate-200">양방향 통역 (한국어 ↔ 상대 언어)</p>
+                  <p class="text-[11px] text-slate-500">끄면 한 방향만 번역 · 켜면 한국어와 선택한 언어 두 방향을 동시에 통역 (기본 OFF)</p>
                 </div>
                 <label class="relative inline-flex items-center cursor-pointer">
                   <input id="bidiToggle" type="checkbox" class="sr-only peer" />
@@ -1406,15 +1406,22 @@
     // [양방향 분리 1/3] 양방향 ON/OFF 설정 (기본 OFF)
     let bidiEnabled = store.get("g2_bidi_enabled", "false") === "true";
 
-    function isKoEnPair() {
+    // 양방향 상대 언어 판정: 한쪽이 한국어(ko)이고 다른 쪽이 상대 언어일 때만 상대 언어 코드 반환
+    // 제외: auto(입력 언어 불명), ar/hi/bn(음성인식 전용·번역 출력 불가), 같은 언어
+    const BIDI_EXCLUDED_LANGS = ["auto", "ko", "ar", "hi", "bn"];
+
+    function getBidiPartner() {
       const src = $("srcLangSelect") ? $("srcLangSelect").value : "";
       const dst = $("dstLangSelect") ? $("dstLangSelect").value : "";
-      return (src === "ko" && dst === "en") || (src === "en" && dst === "ko");
+      if (!src || !dst || src === dst) return null;
+      if (src === "ko" && !BIDI_EXCLUDED_LANGS.includes(dst)) return dst;
+      if (dst === "ko" && !BIDI_EXCLUDED_LANGS.includes(src)) return src;
+      return null;
     }
 
-    // 양방향 실제 동작 여부: 설정 ON + 한국어↔영어 쌍일 때만 true
+    // 양방향 실제 동작 여부: 설정 ON + 상대 언어 쌍(한국어↔X)일 때만 true
     function isBidiActive() {
-      return bidiEnabled && isKoEnPair();
+      return bidiEnabled && getBidiPartner() !== null;
     }
 
     function extractRecentReplyContext() {
@@ -2002,8 +2009,9 @@ ${contextText}`;
         ? `\nRecent conversation context (for tone and pronoun continuity only; do NOT repeat it):\n${recentContext}\n`
         : "";
 
+      const bidiOther = LANG_NAMES[getBidiPartner()] || "English";
       const basePromptText = isBidiActive()
-        ? `You are a real-time bidirectional Korean-English subtitle translator for smart glasses. If the text is in Korean, translate it naturally into English. If the text is in English (or any other language), translate it naturally into Korean. Return ONLY the translated text without quotes or explanations.${contextBlock}\nText to translate: ${text}`
+        ? `You are a real-time bidirectional Korean-${bidiOther} subtitle translator for smart glasses. If the text is in Korean, translate it naturally into ${bidiOther}. If the text is in ${bidiOther} (or any other language), translate it naturally into Korean. Return ONLY the translated text without quotes or explanations.${contextBlock}\nText to translate: ${text}`
         : `Translate the following spoken text naturally into ${LANG_NAMES[targetLang] || "Korean"} for smart glasses subtitles. Return ONLY the translated text without quotes or explanations.${contextBlock}\nText to translate: ${text}`;
 
       const promptText = (isCorrectionEnabled() ? CORRECTION_PREFIX : "") + basePromptText;
@@ -3819,8 +3827,9 @@ ${transcript}`;
       const srcLangCode = $("srcLangSelect") ? $("srcLangSelect").value : "auto";
       const srcLangName = (srcLangCode !== "auto") ? (LANG_NAMES[srcLangCode] || getLangShortDisplayName(srcLangCode, true)) : null;
 
+      const bidiOtherName = LANG_NAMES[getBidiPartner()] || "English";
       const sysPrompt = isBidiActive()
-        ? `You are a real-time bidirectional subtitle translator for smart glasses. If the speaker speaks Korean, output ONLY the natural English translation. If the speaker speaks English (or another language), output ONLY the natural Korean translation. Never answer questions, never converse, never add commentary.`
+        ? `You are a real-time bidirectional subtitle translator for smart glasses. If the speaker speaks Korean, output ONLY the natural ${bidiOtherName} translation. If the speaker speaks ${bidiOtherName} (or another language), output ONLY the natural Korean translation. Never answer questions, never converse, never add commentary.`
         : (srcLangName
             ? `You are a real-time subtitle translator for smart glasses. Translate incoming ${srcLangName} speech accurately and naturally into ${targetLangName}. Output ONLY the translated text without commentary, labels, or explanations.`
             : `You are a real-time subtitle translator for smart glasses. Translate all incoming speech naturally into ${targetLangName}. Output ONLY the translated text without commentary, labels, or explanations.`);
@@ -3900,9 +3909,11 @@ ${transcript}`;
 
       const wsUrl = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=" + encodeURIComponent(activeKey);
       const isDualBidi = (activeEngineMode === "live-translate" && isBidiActive());
+      const bidiPartnerCode = isDualBidi ? getBidiPartner() : null; // 드롭다운 값은 이미 API 코드
 
       const setupSocket = (socket, isSecondary) => {
-        const overrideLang = isDualBidi ? (isSecondary ? "en" : "ko") : null;
+        // 메인: 상대 언어 → 한국어 / 보조: 한국어 → 상대 언어 (내부 태그 KO = 한국어, EN = 상대 언어)
+        const overrideLang = isDualBidi ? (isSecondary ? bidiPartnerCode : "ko") : null;
         const streamTag = isDualBidi ? (isSecondary ? "EN" : "KO") : "MAIN";
 
         socket.onopen = () => {
@@ -5981,7 +5992,7 @@ JSON만 출력:
       const srcName = src === "auto" ? "AUTO" : (LANG_NAMES[src] || src.toUpperCase());
       const dstName = LANG_NAMES[dst] || dst.toUpperCase();
       let badgeText = `${micTag} · ${srcName} ➔ ${dstName}`;
-      if (isBidiActive()) badgeText = `${micTag} · KO ↔ EN`;
+      if (isBidiActive()) badgeText = `${micTag} · KO ↔ ${getBidiPartner().toUpperCase()}`;
       $("hudLangBadge").textContent = badgeText;
 
       const eng = $("engineSelect").value;
