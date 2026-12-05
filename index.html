@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.92</title>
+  <title>Even G2 Live Translate HUD v0.1.95</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.92</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.95</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -642,46 +642,8 @@
                     <span class="text-[10px] text-emerald-400 font-mono font-normal">입력</span>
                   </label>
                   <select id="srcLangSelect" class="w-full bg-[#0e1118] border border-slate-700/80 focus:border-emerald-400 rounded-xl px-2.5 py-2 text-xs text-slate-100 outline-none">
-                    <option value="auto" selected>AUTO (모든 언어 자동 인식)</option>
-                    <option value="ko">한국어 (Korean)</option>
-                    <option value="en">영어 (English)</option>
-                    <option value="ja">일본어 (日本語)</option>
-                    <option value="zh-CN">중국어 간체 (简体中文)</option>
-                    <option value="zh-TW">중국어 번체 (繁體中文)</option>
-                    <option value="zh-HK">광둥어 (廣東話)</option>
-                    <option value="de">독일어 - 독일 (Deutsch)</option>
-                    <option value="de-CH">독일어 - 스위스 (Schweizerdeutsch)</option>
-                    <option value="fr">프랑스어 (Français)</option>
-                    <option value="es">스페인어 (Español)</option>
-                    <option value="ca">카탈루냐어 (Català)</option>
-                    <option value="it">이탈리아어 (Italiano)</option>
-                    <option value="pt-BR">포르투갈어 - 브라질 (Português-BR)</option>
-                    <option value="pt-PT">포르투갈어 - 포르투갈 (Português-PT)</option>
-                    <option value="nl">네덜란드어 (Nederlands)</option>
-                    <option value="ru">러시아어 (Русский)</option>
-                    <option value="tr">튀르키예어 (Türkçe)</option>
-                    <option value="uk">우크라이나어 (Українська)</option>
-                    <option value="pl">폴란드어 (Polski)</option>
-                    <option value="id">인도네시아어 (Bahasa Indonesia)</option>
-                    <option value="vi">베트남어 (Tiếng Việt)</option>
-                    <option value="el">그리스어 (Ελληνικά)</option>
-                    <option value="sv">스웨덴어 (Svenska)</option>
-                    <option value="da">덴마크어 (Dansk)</option>
-                    <option value="no">노르웨이어 (Norsk)</option>
-                    <option value="fi">핀란드어 (Suomi)</option>
-                    <option value="cs">체코어 (Čeština)</option>
-                    <option value="sk">슬로바키아어 (Slovenčina)</option>
-                    <option value="hu">헝가리어 (Magyar)</option>
-                    <option value="ro">루마니아어 (Română)</option>
-                    <option value="hr">크로아티아어 (Hrvatski)</option>
-                    <option value="sl">슬로베니아어 (Slovenščina)</option>
-                    <option value="et">에스토니아어 (Eesti)</option>
-                    <option value="lv">라트비아어 (Latviešu)</option>
-                    <option value="lt">리투아니아어 (Lietuvių)</option>
-                    <option value="ar">아랍어 (العربية · 음성인식 전용)</option>
-                    <option value="hi">힌디어 (हिन्दी · 음성인식 전용)</option>
-                    <option value="bn">벵골어 (বাংলা · 음성인식 전용)</option>
-                  </select>
+                    <option value="auto">AUTO (모든 언어 자동 인식)</option>
+                    </select>
                 </div>
                 <div>
                   <label for="dstLangSelect" class="block text-[11px] text-slate-400 mb-1 flex items-center justify-between">
@@ -1936,6 +1898,10 @@ ${contextText}`;
 
       const hasSub = dualEnabled && t && o && !isSameLangPair(t, o);
 
+      // v0.1.94: 분할없음 + 보조 자막 ON(줄 아래)일 때만 보조 자막을 ( ) 로 감싼다.
+      // 좌|우 / 상|하 / 한↔영 양방향에서는 감싸지 않는다. 안경 전송도 이 함수를 쓰므로 함께 적용된다.
+      const wrapSingleSub = (x) => (x && subLayoutMode === "none" && !isCurrentBidi()) ? `(${x})` : x;
+
       // 기본 모드 (isOrderSwapped === false):
       // main (좌/상/상행) = 원문(o || t), sub (우/하/하행) = 번역문(t)
       // 반전 모드 (isOrderSwapped === true):
@@ -1943,12 +1909,12 @@ ${contextText}`;
       if (isOrderSwapped) {
         return {
           main: t || o,
-          sub: hasSub ? o : ""
+          sub: hasSub ? wrapSingleSub(o) : ""
         };
       }
       return {
         main: o || t,
-        sub: hasSub ? t : ""
+        sub: hasSub ? wrapSingleSub(t) : ""
       };
     }
 
@@ -4236,6 +4202,7 @@ ${transcript}`;
     }
 
     function handleAudioChunk(rms, int16) {
+      liveMicLevel = Math.max(rms, liveMicLevel * 0.6);
       // PTT 마이크 입력 중일 때 PC 마이크 입력도 PTT 버퍼로 수집
       if (ptQaState.active && ptQaState.status === "listening") {
         ptMicLevel = Math.max(rms, ptMicLevel * 0.6);
@@ -4344,15 +4311,27 @@ ${transcript}`;
       if (cur) rows.push(cur);
       return rows;
     }
+    // v0.1.95: 안경 자막 맨 윗줄 = PC 헤더와 같은 정보 + 마이크 막대(8칸)
+    // 예: LIVE | EVEN MIC · AUTO ➔ English | 22:37 ||||....
+    function g2HeaderLine() {
+      const live = ($("hudLiveLabel") ? $("hudLiveLabel").textContent : "").trim() || "STANDBY";
+      const badge = ($("hudLangBadge") ? $("hudLangBadge").textContent : "").replace(/\s+/g, " ").trim();
+      const hhmm = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Seoul" });
+      const active = isRunning && !isPaused;
+      const on = active ? Math.round(Math.max(0, Math.min(1, liveMicLevel)) * 8) : 0;
+      const meter = "|".repeat(on) + ".".repeat(8 - on);
+      return [live, badge, hhmm].filter(Boolean).join(" | ") + " " + meter;
+    }
     function formatForEvenG2(rawText) {
-      if (!rawText) return "";
-      const text = String(rawText).replace(/\r\n/g, "\n").trim();
-      if (!text) return "";
+      // v0.1.95: 맨 윗줄 상단 정보 줄(40자 줄바꿈 없이 그대로, 안경이 알아서 처리)
+      const header = g2HeaderLine();
+      const text = String(rawText || "").replace(/\r\n/g, "\n").trim();
+      if (!text) return header;
       const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
       const visual = [];
       for (const l of lines) visual.push(...g2WrapLine(l, G2_CHARS_PER_LINE));
-      // 최신 G2_VISIBLE_LINES줄만 보냄 → 최신 문장이 항상 보임
-      return visual.slice(-G2_VISIBLE_LINES).join("\n");
+      // 최신 자막이 항상 보이도록 상단 1줄을 뺀 나머지 줄만 보냄
+      return [header, ...visual.slice(-(G2_VISIBLE_LINES - 1))].join("\n");
     }
 
     // 이븐 마이크 음질 처리: 저음 잡음 제거(고역통과) → 음량 자동 조절 → 작은 잡음 감쇠 → 찌그러짐 방지 리미터
@@ -4470,10 +4449,20 @@ ${transcript}`;
       return Math.max(0, EVEN_G2_THROTTLE_MS - (performance.now() - evenG2LastSendAt));
     }
 
+    // v0.1.95: 마이크 막대/시계 갱신용. 실시간 통역 중에만 상단 줄을 다시 보냄.
+    // formatted 값이 같으면 pushTextToEvenG2가 전송을 건너뛰므로 BLE 부하는 막대가 바뀔 때만 발생.
+    let evenG2LastSourceText = "";
+    setInterval(() => {
+      if (!evenBridge || !isRunning || isPaused) return;
+      if (summaryMode || ptQaState.active) return;
+      pushTextToEvenG2(evenG2LastSourceText);
+    }, 400);
+
     async function pushTextToEvenG2(text, force = false, raw = false) {
       if (!evenBridge) return;
       // 요약 모드 또는 PTT AI 영작 모드 중에는 일반 자막 출력을 막음 (raw 출력으로만 갱신)
       if ((summaryMode || ptQaState.active) && !raw) return;
+      if (!raw) evenG2LastSourceText = String(text || "");
       const formatted = raw ? String(text || "") : formatForEvenG2(text);
       if (formatted === evenG2LastSentText && !force) return;
 
@@ -4630,6 +4619,7 @@ ${transcript}`;
           }
           const pcm = ev && ev.audioEvent && ev.audioEvent.audioPcm;
           if (!pcm) return;
+          liveMicLevel = Math.max(measurePcmLevel(pcm), liveMicLevel * 0.6);
           // PTT 마이크 입력 중인 경우 실시간 번역 스트림 대신 PTT 버퍼로 수집 및 레벨 측정
           if (ptQaState.active && ptQaState.status === "listening") {
             const lv = measurePcmLevel(pcm);
@@ -4765,6 +4755,8 @@ ${transcript}`;
     };
     let isR1Holding = false;
     let ptMicLevel = 0;
+    // v0.1.95: 실시간 통역 중 마이크 입력 크기 (상단 막대용, 0~1)
+    let liveMicLevel = 0;
     let ptSpeechPeak = 0;
     let ptAudioChunks = [];
     let ptMicMeterTimer = null;
