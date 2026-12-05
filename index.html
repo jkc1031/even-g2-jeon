@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.63</title>
+  <title>Even G2 Live Translate HUD v0.1.64</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.63</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.64</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -4932,21 +4932,19 @@ ${transcript}`;
       }
 
       const promptText = `너는 스마트 안경(Even G2) 착용자를 위한 실시간 영어 회화 코치야.
-사용자가 한국어로 말한 내용(음성 또는 텍스트)을 분석하여, 외국인에게 바로 말할 수 있는 쉬운 구어체 영어 표현 4개를 추천해줘.
+사용자가 한국어로 말한 내용(음성 또는 텍스트)을 문장 단위로 나누고, 문장마다 외국인에게 바로 말할 수 있는 쉬운 구어체 영어 문장 1개씩 만들어줘.
 
-[작성 및 번역 원칙]
-1. 영어 난이도: 중학교 수준의 기초 초보자 맞춤. 어려운 단어나 학술 문법은 배제하고 쉬운 구어체 단어와 생활 패턴 위주로 작성.
-2. 4가지 다양한 표현: (1) 가장 쉽고 캐주얼한 표현, (2) 공손하고 부드러운 표현, (3) 간결한 핵심 표현, (4) 자연스러운 대체 표현.
-3. 한글 번역 원칙 (자연스러운 한국어): 각 영어 문장의 뜻을 한국 사람이 실제로 쓰는 자연스러운 한국어 문장으로 번역할 것. 직역투나 어순 그대로의 번역은 피하고, 짧고 부드럽게 쓸 것.
+[작성 원칙]
+1. 누락 금지: 사용자가 말한 한국어 문장을 하나도 빠뜨리지 말 것. 2문장이면 pairs 2개, 3문장이면 pairs 3개를 만들 것.
+2. 합치기 금지: 여러 문장을 하나로 합치거나 요약하지 말 것. 한 문장에 영어 한 문장을 1:1로 대응시킬 것.
+3. 순서 유지: 사용자가 말한 순서와 같은 순서로 pairs를 만들 것.
+4. 영어 난이도: 중학교 수준의 기초 초보자 맞춤. 어려운 단어나 학술 문법은 배제하고 쉬운 구어체 단어와 생활 패턴 위주로 작성.
+5. 한글 번역: 각 영어 문장의 뜻을 한국 사람이 실제로 쓰는 자연스러운 한국어로 번역할 것. 직역투는 피할 것.
    (예: "Where is the bathroom?" -> "화장실이 어디에 있어요?")
-4. 출력 형식: 반드시 순수 JSON으로만 응답할 것:
+6. 출력 형식: 반드시 순수 JSON으로만 응답할 것:
 {
-  "korean": "인식한 한국어 요약",
-  "suggestions": [
-    { "en": "쉬운 구어체 영어 문장 1", "ko_natural": "(자연스러운 한국어 1)" },
-    { "en": "쉬운 구어체 영어 문장 2", "ko_natural": "(자연스러운 한국어 2)" },
-    { "en": "쉬운 구어체 영어 문장 3", "ko_natural": "(자연스러운 한국어 3)" },
-    { "en": "쉬운 구어체 영어 문장 4", "ko_natural": "(자연스러운 한국어 4)" }
+  "pairs": [
+    { "ko": "사용자가 말한 한국어 문장 1", "en": "쉬운 구어체 영어 문장 1", "ko_natural": "(자연스러운 한국어 1)" }
   ]
 }${fallbackText ? `\n사용자 입력 텍스트: "${fallbackText}"` : ""}`;
 
@@ -4970,7 +4968,7 @@ ${transcript}`;
               contents: [{ parts }],
               generationConfig: {
                 temperature: 0.7,
-                maxOutputTokens: 520,
+                maxOutputTokens: 900,
                 responseMimeType: "application/json"
               }
             })
@@ -4985,7 +4983,9 @@ ${transcript}`;
         const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
         const cleaned = rawText.replace(/^```(?:json)?\s*/i, "").replace(/```$/i, "").trim();
         const parsed = JSON.parse(cleaned);
-        const list = Array.isArray(parsed?.suggestions) ? parsed.suggestions : [];
+        // 문장별 짝(pairs)을 우선 사용하고, 없으면 예전 suggestions 형식으로 대체
+        let list = Array.isArray(parsed?.pairs) ? parsed.pairs.filter((x) => x && x.en) : [];
+        if (list.length === 0 && Array.isArray(parsed?.suggestions)) list = parsed.suggestions;
 
         if (!list || list.length === 0) {
           throw new Error("추천 표현을 파싱하지 못했습니다.");
@@ -4995,13 +4995,18 @@ ${transcript}`;
         ptQaState.korean = parsed.korean || fallbackText || "한국어 음성";
 
         // 안경 화면 포맷팅: 최상단 헤더 + 4개 영어 표현 & 직독직해
-        const lines = ["[AI 추천 표현 · 1번: 통역 복귀]"];
-        list.slice(0, 4).forEach((item, idx) => {
+        // 문장 수를 머리글에 표시해서 누락 여부를 안경에서 바로 확인할 수 있게 함
+        const PT_GLASSES_MAX_PAIRS = 4;
+        const lines = [`[AI 영작 · 문장 ${list.length}개 · 1번: 통역 복귀]`];
+        list.slice(0, PT_GLASSES_MAX_PAIRS).forEach((item, idx) => {
           lines.push(`${idx + 1}. ${item.en}`);
-          const koRaw = String(item.ko_natural || item.ko_direct || "").trim();
+          const koRaw = String(item.ko_natural || item.ko || "").trim();
           const ko = koRaw.startsWith("(") ? koRaw : `(${koRaw})`;
           lines.push(`   ${ko}`);
         });
+        if (list.length > PT_GLASSES_MAX_PAIRS) {
+          lines.push(`(+${list.length - PT_GLASSES_MAX_PAIRS}문장 더 있음 · 나눠서 다시 말해 주세요)`);
+        }
 
         const glassesText = lines.join("\n");
         ptQaState.answerText = glassesText;
