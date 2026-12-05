@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.82</title>
+  <title>Even G2 Live Translate HUD v0.1.84</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.82</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.84</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1209,6 +1209,10 @@
     let latestAppliedTranslateSeq = 0;
 
     // 양방향 Live Translate 에코 차단용 상태
+    // ===== v0.1.84: R1 롱프레스 = 번역 방향 수동 전환 (한 방향 번역) =====
+    let r1OneWay = false;      // true: 수동 한 방향 모드 (자동 양방향 끔)
+    let r1Dir = "ko2en";       // "ko2en": 한글 → 영어 / "en2ko": 영어 → 한글
+    let r1LastToggleAt = 0;
     let bidiDetectedInputLang = "";
     let bidiInputLangTs = 0;
     let bidiPendingChunks = { KO: [], EN: [] };
@@ -1393,6 +1397,7 @@
     }
 
     function isCurrentBidi() {
+      if (r1OneWay) return false;
       const src = $("srcLangSelect") ? $("srcLangSelect").value : "";
       const dst = $("dstLangSelect") ? $("dstLangSelect").value : "";
       return (src === "ko" && dst === "en") || (src === "en" && dst === "ko");
@@ -1885,6 +1890,7 @@ ${contextText}`;
     }
 
     function isBidiPairMode(langVal) {
+      if (r1OneWay) return false;
       const src = $("srcLangSelect") ? $("srcLangSelect").value : "";
       const dst = $("dstLangSelect") ? $("dstLangSelect").value : "";
       if ((src === "ko" && dst === "en") || (src === "en" && dst === "ko")) {
@@ -3815,7 +3821,7 @@ ${transcript}`;
       const sysPrompt = isBidiPairMode(targetLang)
         ? `You are a real-time bidirectional subtitle translator for smart glasses. If the speaker speaks Korean, output ONLY the natural English translation. If the speaker speaks English (or another language), output ONLY the natural Korean translation. Never answer questions, never converse, never add commentary.`
         : (srcLangName
-            ? `You are a real-time subtitle translator for smart glasses. Translate incoming ${srcLangName} speech accurately and naturally into ${targetLangName}. Output ONLY the translated text without commentary, labels, or explanations.`
+            ? `You are a real-time subtitle translator for smart glasses. Translate incoming ${srcLangName} speech accurately and naturally into ${targetLangName}. If the speech is not in ${srcLangName}, output nothing. Output ONLY the translated text without commentary, labels, or explanations.`
             : `You are a real-time subtitle translator for smart glasses. Translate all incoming speech naturally into ${targetLangName}. Output ONLY the translated text without commentary, labels, or explanations.`);
 
       return {
@@ -4501,8 +4507,9 @@ ${transcript}`;
     }
 
     function g2ComposeGlasses(active) {
-      // 문장 사이 빈 줄 없이 연속 표시
-      return [...g2RecentLines, active].filter(Boolean).join("\n");
+      // 문장 사이 빈 줄 없이 연속 표시 (v0.1.84: 맨 위에 현재 번역 방향 표시, 기록은 유지)
+      const dirTag = r1OneWay ? (r1Dir === "ko2en" ? "[한글 → 영어]" : "[영어 → 한글]") : "";
+      return [dirTag, ...g2RecentLines, active].filter(Boolean).join("\n");
     }
 
     // 마지막 전송 후 350ms가 지나지 않았으면 남은 시간만큼만 기다림
@@ -4838,7 +4845,7 @@ ${transcript}`;
       const on = Math.round(Math.max(0, Math.min(1, ptMicLevel)) * 8);
       const meter = "|".repeat(on) + ".".repeat(8 - on);
       const en = (pttLiveEn || "").replace(/\s+/g, " ").trim();
-      // v0.1.82: 영어 구간에도 화면은 평소와 동일하게 유지 (번역문 원문 보존, 안내 문구 없음)
+      // v0.1.83: 영어 구간에도 화면은 평소와 동일하게 유지 (번역문 원문 보존, 안내 문구 없음)
       if (PTT_LIVE_TRANSLATE && en) {
         const tail = en.length > 120 ? "..." + en.slice(-120) : en;
         const ko = (pttLiveText || "").replace(/\s+/g, " ").trim();
@@ -5137,13 +5144,13 @@ JSON만 출력:
     let pttLiveText = "";
     let pttLiveEn = "";
     let pttLiveEnFinal = "";
-    let pttSkipEn = false; // v0.1.82: 영어로 말하는 구간 = 번역/버퍼 제외 (대기)
-    let pttSkipManual = false; // v0.1.82: 링 누른 중 1탭으로 켜는 수동 영어 구간
-    const PTT_VOICE_THRESH = 0.012; // v0.1.82: 이 크기 이상이면 "소리 있음"
-    const PTT_SILENCE_RESUME_MS = 1000; // v0.1.82: 영어 구간에서 이 시간 이상 무음이면 한국어 번역 자동 재개
+    let pttSkipEn = false; // v0.1.83: 영어로 말하는 구간 = 번역/버퍼 제외 (대기)
+    let pttSkipManual = false; // v0.1.83: 링 누른 중 1탭으로 켜는 수동 영어 구간
+    const PTT_VOICE_THRESH = 0.012; // v0.1.83: 이 크기 이상이면 "소리 있음"
+    const PTT_SILENCE_RESUME_MS = 1000; // v0.1.83: 영어 구간에서 이 시간 이상 무음이면 한국어 번역 자동 재개
     let pttLastVoiceAt = 0;
-    let pttBreakNext = false; // v0.1.82: 영어 구간 후 한글 재개 시 줄 바꿈 표시
-    let pttClearNext = false; // v0.1.82: 무음 자동 재개 후 다음 한글이 오면 기존 한글 원문 비우기
+    let pttBreakNext = false; // v0.1.83: 영어 구간 후 한글 재개 시 줄 바꿈 표시
+    let pttClearNext = false; // v0.1.83: 무음 자동 재개 후 다음 한글이 오면 기존 한글 원문 비우기
     let pttLiveStartTs = 0;
     let pttLiveFirstEnLogged = false;
     let pttLiveLastTs = 0;
@@ -5208,8 +5215,9 @@ JSON만 출력:
           if (/[가-힣]/.test(t)) {
             if (pttClearNext) {
               pttLiveText = "";
+              pttLiveEn = "";
               pttClearNext = false;
-              console.log("[R1 PTT] 영어 후 한글 복귀: 기존 한글 원문 초기화");
+              console.log("[R1 PTT] 영어 후 한글 복귀: 기존 한글 원문 및 화면 영어 초기화");
             }
             if ((pttSkipEn || pttBreakNext) && pttLiveText.trim()) pttLiveText += "\n";
             pttBreakNext = false;
@@ -5276,7 +5284,7 @@ JSON만 출력:
       });
     }
 
-    // ===== v0.1.82: 누르는 동안 백그라운드 미리 영작 → 떼는 순간 즉시 표시 =====
+    // ===== v0.1.83: 누르는 동안 백그라운드 미리 영작 → 떼는 순간 즉시 표시 =====
     let pttPre = { key: "", pending: false, promise: null, parsed: null };
     let pttPreTimer = null;
     const pttNorm = (x) => String(x || "").replace(/[\s.,!?'"~]/g, "").toLowerCase();
@@ -5361,7 +5369,7 @@ JSON만 출력:
       showToast("영어 표현 2개가 안경에 표시되었습니다. (R1 1번 터치 시 복귀)", "info");
     }
 
-    // v0.1.82: 링 누른 중 1탭 = 영어 구간 켜기/끄기
+    // v0.1.83: 링 누른 중 1탭 = 영어 구간 켜기/끄기
     function togglePttManualSkip() {
       pttSkipManual = !pttSkipManual;
       pttLastVoiceAt = Date.now();
@@ -5371,81 +5379,34 @@ JSON만 출력:
       console.log("[R1 PTT] 영어 구간 수동 토글:", pttSkipManual ? "ON(무시)" : "OFF(번역)");
     }
 
+    // v0.1.84: AI 영작/추천 기능 제거 → 롱프레스는 번역 방향 전환만 담당
+    function applyR1Direction(dir) {
+      const srcEl = $("srcLangSelect"), dstEl = $("dstLangSelect");
+      if (!srcEl || !dstEl) return;
+      const s = dir === "ko2en" ? "ko" : "en";
+      const d = dir === "ko2en" ? "en" : "ko";
+      r1Dir = dir;
+      r1OneWay = true;
+      store.set("g2_r1_dir_v1", dir);
+      store.set("g2_r1_oneway_v1", "1");
+      srcEl.value = s;
+      dstEl.value = d;
+      onDynamicLangChange(); // 실행 중이면 세션 즉시 재연결, 이전 번역 화면은 유지
+      const tag = dir === "ko2en" ? "[한글 → 영어]" : "[영어 → 한글]";
+      showToast(`번역 방향: ${tag}`, "info");
+      if (evenBridge && isRunning && !isPaused) pushTextToEvenG2(g2ComposeGlasses(""), true, true);
+    }
+
     function handlePtLongPressStart() {
-      if (isR1Holding) return;
       isR1Holding = true;
-      ptAudioChunks = [];
-      ptSpeechPeak = 0;
-      ptQaState = { active: true, status: "listening", korean: "", answerText: "" };
-      openPttLiveSession();
-      startPttPreTimer();
-
-      // 통역이 실행 중이었다면 사용자 한국어 발화 충돌 방지를 위해 잠시 일시정지
-      if (isRunning && !isPaused) {
-        pauseCapture(true);
-      }
-
-      // 안경 화면 맨 최상단에 마이크 입력 HUD 즉각 표출
-      if (evenBridge) {
-        pushTextToEvenG2(ptComposeGlassesListeningHud(), true, true);
-      }
-      startPtMicMeter();
-      console.log("[R1 PTT] Long press started - listening...");
     }
 
     function handlePtLongPressRelease() {
-      if (!isR1Holding && ptQaState.status !== "listening") return;
       isR1Holding = false;
-      stopPtMicMeter();
-
-      if (!ptQaState.active || ptQaState.status !== "listening") return;
-
-      console.log("[R1 PTT] Long press released - chunks:", ptAudioChunks.length);
-      ptQaState.status = "thinking";
-      if (evenG2ThrottleTimer) { clearTimeout(evenG2ThrottleTimer); evenG2ThrottleTimer = null; }
-      if (evenBridge) {
-        pushTextToEvenG2("[AI 번역 중..]", true, true);
-      }
-
-      // 수집된 오디오 또는 음성 피크 검사 후 Gemini 호출
-      const chunks = ptAudioChunks;
-      ptAudioChunks = [];
-      const hasAudio = chunks.length > 0 && ptSpeechPeak >= 0.005;
-      if (hasAudio) {
-        const liveWaitT0 = performance.now();
-        stopPttPreTimer();
-        pttLiveFinish().then(async (koText) => {
-          console.log(`[PTT 받아쓰기 대기] ${Math.round(performance.now() - liveWaitT0)}ms`);
-          const draft = (pttLiveEnFinal || "").trim();
-          console.log(`[PTT Live 자막] 초안 ${draft ? draft.length + "자" : "없음(영작 경로로 대체)"}`);
-          if (PTT_LIVE_TRANSLATE && draft.length >= 2 && evenBridge) {
-            pushTextToEvenG2(`[실시간 번역 · 정리 중..]\n${draft}`, true, true);
-          }
-          if (koText && koText.length >= 2) {
-            const k = pttNorm(koText);
-            if (pttPre.key && pttPre.key === k) {
-              if (pttPre.pending && pttPre.promise) await pttPre.promise;
-              if (pttPre.key === k && pttPre.parsed) {
-                try {
-                  console.log("[PTT 캐시 적중] 떼는 순간 즉시 표시");
-                  pttShowParsed(pttPre.parsed, koText);
-                  return;
-                } catch (e) { console.warn("[PTT 캐시 표시 실패]", e); }
-              }
-            }
-            askGeminiForKoreanToEnglish([], koText);
-          } else {
-            askGeminiForKoreanToEnglish(chunks, "");
-          }
-        });
-      } else {
-        closePttLiveSession();
-        // 음성이 너무 작거나 없었을 때 안내
-        ptQaState.status = "answered";
-        const noVoiceMsg = "[소리가 작아요]\nR1을 꾹 누른 채 크게 말씀해 주세요.\n(1번 터치: 통역 복귀)";
-        if (evenBridge) pushTextToEvenG2(noVoiceMsg, true, true);
-        showToast("음성이 감지되지 않았습니다. 링을 누른 채 크게 말해 주세요.", "warn");
-      }
+      const now = Date.now();
+      if (now - r1LastToggleAt < 600) return; // 중복 릴리스 방지
+      r1LastToggleAt = now;
+      applyR1Direction(r1Dir === "ko2en" ? "en2ko" : "ko2en");
     }
 
     // 스와이프 방향 판별: 쓸어내리기(SCROLL_BOTTOM) = 다음 / 쓸어올리기(SCROLL_TOP) = 이전
@@ -6888,10 +6849,12 @@ JSON만 출력:
     }
 
     if ($("srcLangSelect")) {
-      $("srcLangSelect").onchange = onDynamicLangChange;
+      $("srcLangSelect").onchange = () => { r1OneWay = false; store.set("g2_r1_oneway_v1", "0"); onDynamicLangChange(); };
     }
     if ($("dstLangSelect")) {
-      $("dstLangSelect").onchange = onDynamicLangChange;
+      $("dstLangSelect").onchange = () => { r1OneWay = false; store.set("g2_r1_oneway_v1", "0"); onDynamicLangChange(); };
+      r1OneWay = store.get("g2_r1_oneway_v1", "0") === "1";
+      r1Dir = store.get("g2_r1_dir_v1", "ko2en") === "en2ko" ? "en2ko" : "ko2en";
     }
 
     // Legacy listener removed
