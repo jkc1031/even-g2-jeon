@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.97</title>
+  <title>Even G2 Live Translate HUD v0.1.98</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.97</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.98</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -517,7 +517,7 @@
               <p class="text-[10px] text-slate-500">2단계 모드 전용 · 번역과 같은 요청에서 처리해 지연이 거의 없음</p>
             </div>
             <label class="relative inline-flex items-center cursor-pointer">
-              <input id="correctionToggle" type="checkbox" class="sr-only peer" />
+              <input id="correctionToggle" type="checkbox" checked class="sr-only peer" />
               <div class="w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500/40 border border-slate-600 peer-checked:border-emerald-400 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-200 peer-checked:after:bg-emerald-400 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
             </label>
           </div>
@@ -2061,7 +2061,7 @@ ${contextText}`;
     let smoothReveal = store.get("g2_smooth", "true") === "true";
     // PC 안정 표시: 글자 효과·스크롤 애니메이션 끄고, 잦은 갱신을 묶어서 차분하게 표시 (기본 ON)
     const PC_STABLE_INTERVAL_MS = 250;
-    let pcStable = store.get("g2_pc_stable", "false") === "true";
+    let pcStable = store.get("g2_pc_stable", "true") === "true";
     let pcLastRender = 0;
     let pcStableTimer = null;
     let showDualSub = store.get("g2_dual_sub", "false") === "true";
@@ -2072,7 +2072,7 @@ ${contextText}`;
     function isEvenMicOn() {
       return store.get("g2_mic_source_v3", "even") === "even";
     }
-    let groupMode = store.get("g2_group_mode", "sentence");
+    let groupMode = store.get("g2_group_mode", "paragraph");
     if (!["sentence", "paragraph"].includes(groupMode)) groupMode = "sentence";
 
     function getMainFontSize() {
@@ -5763,12 +5763,13 @@ ${transcript}`;
     // PC 내부/외부 mic 선택 시 자동 적용되는 기본값 (이븐 mic에는 적용하지 않음)
     const PC_MIC_DEFAULTS = {
       evenAgc: false,          // 이븐 소리 자동제어 OFF
-      voiceFilter: false,      // 음성 전처리 필터 OFF
-      correction: false,       // 문장 보정 OFF
-      gateVal: 1,              // 무음 기준선 1%
+      voiceFilter: true,       // 음성 전처리 필터 ON
+      correction: true,        // 문장 보정 ON
+      gateVal: 2,              // 무음 기준선 2%
+      pcStable: true,          // PC 안정 표시 ON
       subLayout: "none",       // 화면 분할: 분할없음
       dualSub: false,          // 보조 자막(원문) OFF
-      groupMode: "sentence",   // 자막 묶기: 문장별
+      groupMode: "paragraph",  // 자막 묶기: 문단 묶기
       paraSilenceSec: 3.5,     // 문단 분리 침묵 시간 3.5초
       brightness: 101,         // Micro-LED 밝기 101%
       prevLines: 10,           // 이전 자막 표시 줄 수 10줄
@@ -5776,8 +5777,8 @@ ${transcript}`;
       smooth: true,            // 부드러운 글자 출력 ON
       cursor: false,           // 실시간 커서 효과 OFF
       showHudBars: false,      // HUD 상·하단 바 OFF
-      autoExport: false,       // 완전 멈춤 시 자동 TXT 저장 OFF
-      autoSummary: false       // 요약 보기 OFF
+      autoExport: true,        // 완전 멈춤 시 자동 TXT 저장 ON
+      autoSummary: true        // 요약 보기 ON
     };
 
     // 기본값을 저장소와 화면 컨트롤에 함께 반영 (1/3: 단순 설정값 · 2/3에서 상태값 연결 예정)
@@ -5814,13 +5815,18 @@ ${transcript}`;
       if ($("cursorToggle")) $("cursorToggle").checked = D.cursor;
       store.set("g2_smooth", D.smooth ? "true" : "false");
       if ($("smoothToggle")) $("smoothToggle").checked = D.smooth;
+      smoothReveal = D.smooth;
 
       store.set("g2_show_hud_bars", D.showHudBars ? "true" : "false");
       if ($("showHudBarsToggle")) $("showHudBarsToggle").checked = D.showHudBars;
+      applyHudBarsVisibility(D.showHudBars, false);
       store.set("g2_auto_export_v2", D.autoExport ? "true" : "false");
       if ($("autoExportToggle")) $("autoExportToggle").checked = D.autoExport;
       store.set("g2_auto_summary_v1", D.autoSummary ? "true" : "false");
       if ($("autoSummaryToggle")) $("autoSummaryToggle").checked = D.autoSummary;
+      pcStable = D.pcStable;
+      store.set("g2_pc_stable", D.pcStable ? "true" : "false");
+      if ($("pcStableToggle")) $("pcStableToggle").checked = D.pcStable;
 
       // 2/3: 화면 분할 · 보조 자막 · 자막 묶기 · 문단 침묵 시간 (실행 상태값 연결)
       subLayoutMode = D.subLayout;
@@ -6172,10 +6178,10 @@ ${transcript}`;
       applySubLayoutUI(false);
 
       $("stabilitySelect").value = store.get("g2_stability_v3", "instant");
-      $("voiceFilterToggle").checked = store.get("g2_voice_filter_v2", "false") === "true";
-      $("correctionToggle").checked = store.get("g2_correction", "false") === "true";
+      $("voiceFilterToggle").checked = store.get("g2_voice_filter_v2", "true") === "true";
+      $("correctionToggle").checked = store.get("g2_correction", "true") === "true";
 
-      const savedGateVal = store.get("g2_gate_val_v3", "1.0");
+      const savedGateVal = store.get("g2_gate_val_v3", "2.0");
       // 저장값(예: 0.8, 3.0)을 1~5 선택지 중 가장 가까운 값으로 맞춤
       const gateOptions = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
       const savedParsed = parseFloat(savedGateVal);
@@ -6213,10 +6219,10 @@ ${transcript}`;
       if ($("cursorToggle")) $("cursorToggle").checked = store.get("g2_cursor", "false") === "true";
       $("smoothToggle").checked = smoothReveal;
       if ($("autoSummaryToggle")) {
-        $("autoSummaryToggle").checked = store.get("g2_auto_summary_v1", "false") === "true";
+        $("autoSummaryToggle").checked = store.get("g2_auto_summary_v1", "true") === "true";
       }
       if ($("autoExportToggle")) {
-        $("autoExportToggle").checked = store.get("g2_auto_export_v2", "false") === "true";
+        $("autoExportToggle").checked = store.get("g2_auto_export_v2", "true") === "true";
       }
 
       if (selectedMicSource !== "mic" && selectedMicSource !== "even" && selectedMicSource !== "pc") {
