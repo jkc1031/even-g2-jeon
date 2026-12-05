@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.67</title>
+  <title>Even G2 Live Translate HUD v0.1.68</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.67</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.68</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -4912,6 +4912,43 @@ ${transcript}`;
       forceReturnToTranslation();
     }
 
+    async function readGeminiSseText(res, onUpdate) {
+      if (!res.body || typeof res.body.getReader !== "function") {
+        const d = await res.json();
+        const t = d?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        if (onUpdate) onUpdate(t);
+        return t;
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      let acc = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        let idx;
+        while ((idx = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, idx).trim();
+          buf = buf.slice(idx + 1);
+          if (!line.startsWith("data:")) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === "[DONE]") continue;
+          try {
+            const ev = JSON.parse(payload);
+            const piece = ev?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+            if (piece) {
+              acc += piece;
+              if (onUpdate) onUpdate(acc);
+            }
+          } catch (e) {
+            // 불완전한 이벤트는 무시
+          }
+        }
+      }
+      return acc;
+    }
+
     async function askGeminiForKoreanToEnglish(audioChunks, fallbackText = "") {
       const apiKey = (activeKey || getFallbackKeyFromInput() || "").trim();
       if (!apiKey) {
@@ -4938,9 +4975,9 @@ R1 링을 길게 누른 동안 사용자가 한국어로 말한 내용 전체를
 1. en: 말한 내용 전체를 담은 영어 한 문장. 연결어(and, but, so, because)로 잇고 마침표는 한 번만.
 2. 내용을 빼지 말 것. 쉬운 구어체 단어만 사용(중학교 수준).
 3. ko_natural: en의 자연스러운 한국어 번역.
-4. similar: 같은 뜻의 다른 영어 한 문장 2개와 각각의 한국어 번역.
+4. similar: 같은 뜻의 다른 영어 한 문장 1개와 그 한국어 번역.
 JSON만 출력:
-{"en":"...","ko_natural":"...","similar":[{"en":"...","ko_natural":"..."},{"en":"...","ko_natural":"..."}]}${fallbackText ? `\n사용자 입력 텍스트: "${fallbackText}"` : ""}`;
+{"en":"...","ko_natural":"...","similar":[{"en":"...","ko_natural":"..."}]}${fallbackText ? `\n사용자 입력 텍스트: "${fallbackText}"` : ""}`;
 
       const parts = [{ text: promptText }];
       if (base64Wav) {
@@ -4953,9 +4990,41 @@ JSON만 출력:
       }
 
       const pttT0 = performance.now();
+      let pttMainLines = [];
+      let pttShownMain = false;
+      let pttShownSim = false;
+      const pttEnRe = /"en"\s*:\s*"((?:[^"\\]|\\.)*)"/;
+      const pttKoRe = /"ko_natural"\s*:\s*"((?:[^"\\]|\\.)*)"/;
+      const pttDecode = (x) => { try { return JSON.parse(`"${x}"`); } catch (e) { return x; } };
+      const pttWrapKo = (t) => { const v = String(t || "").trim(); return v.startsWith("(") ? v : `(${v})`; };
+      // 스트리밍 중: 메인 문장(en+ko_natural) 완성 즉시 표시 → 유사 문장 완성 시 두 번째 문장 추가 표시
+      const onPartial = (acc) => {
+        if (!evenBridge) return;
+        if (!pttShownMain) {
+          const m = acc.match(pttEnRe);
+          const k = acc.match(pttKoRe);
+          if (m && k && k.index > m.index) {
+            pttShownMain = true;
+            pttMainLines = ["[AI 영작 · 1번: 통역 복귀]", pttDecode(m[1]).trim(), `   ${pttWrapKo(pttDecode(k[1]))}`];
+            pushTextToEvenG2(pttMainLines.join("\n"), true, true);
+          }
+          return;
+        }
+        if (!pttShownSim) {
+          const i = acc.indexOf('"similar"');
+          if (i < 0) return;
+          const sub = acc.slice(i);
+          const m = sub.match(pttEnRe);
+          const k = sub.match(pttKoRe);
+          if (m && k && k.index > m.index) {
+            pttShownSim = true;
+            pushTextToEvenG2([...pttMainLines, `· ${pttDecode(m[1]).trim()}`, `   ${pttWrapKo(pttDecode(k[1]))}`].join("\n"), true, true);
+          }
+        }
+      };
       try {
         const res = await fetchWithKeyFailover(
-          (k) => `https://generativelanguage.googleapis.com/v1beta/models/${getReplyModelId()}:generateContent?key=${encodeURIComponent(k)}`,
+          (k) => `https://generativelanguage.googleapis.com/v1beta/models/${getReplyModelId()}:streamGenerateContent?alt=sse&key=${encodeURIComponent(k)}`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -4974,18 +5043,17 @@ JSON만 출력:
           throw new Error(`HTTP ${res.status}`);
         }
 
-        const data = await res.json();
-        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        const rawText = await readGeminiSseText(res, onPartial);
         const cleaned = rawText.replace(/^```(?:json)?\s*/i, "").replace(/```$/i, "").trim();
         const parsed = JSON.parse(cleaned);
         console.log(`[PTT 응답시간] ${Math.round(performance.now() - pttT0)}ms`);
-        // 메인 한 문장(en) + 유사 문장(similar) 최대 2개. 없으면 예전 pairs/suggestions 형식으로 대체
+        // 메인 한 문장(en) + 유사 문장(similar) 최대 1개 (총 2문장). 없으면 예전 pairs/suggestions 형식으로 대체
         let list = [];
         if (parsed && typeof parsed.en === "string" && parsed.en.trim()) {
           const mainItem = { en: parsed.en.trim(), ko: parsed.korean || "", ko_natural: parsed.ko_natural || "" };
           const similarItems = (Array.isArray(parsed.similar) ? parsed.similar : [])
             .filter((x) => x && typeof x.en === "string" && x.en.trim())
-            .slice(0, 2)
+            .slice(0, 1)
             .map((x) => ({ en: x.en.trim(), ko: "", ko_natural: x.ko_natural || "" }));
           list = [mainItem, ...similarItems];
         } else if (Array.isArray(parsed?.pairs)) {
@@ -5003,6 +5071,7 @@ JSON만 출력:
 
         // 안경 화면: 머리글 + 영어 한 문장 + 자연스러운 한국어 번역 (한 문장 원칙)
         const wrapKo = (t) => { const v = String(t || "").trim(); return v.startsWith("(") ? v : `(${v})`; };
+        list = list.slice(0, 2);
         const main = list[0];
         const lines = ["[AI 영작 · 1번: 통역 복귀]", main.en, `   ${wrapKo(main.ko_natural || main.ko)}`];
         list.slice(1).forEach((alt) => {
@@ -5015,7 +5084,7 @@ JSON만 출력:
         if (evenBridge) {
           pushTextToEvenG2(glassesText, true, true);
         }
-        showToast("영어 표현 4개가 안경에 표시되었습니다. (R1 1번 터치 시 복귀)", "info");
+        showToast("영어 표현 2개가 안경에 표시되었습니다. (R1 1번 터치 시 복귀)", "info");
       } catch (err) {
         console.error("[PTT Gemini Error]", err);
         ptQaState.status = "answered";
