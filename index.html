@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.66</title>
+  <title>Even G2 Live Translate HUD v0.1.67</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.66</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.67</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -4931,25 +4931,16 @@ ${transcript}`;
         }
       }
 
-      const promptText = `너는 스마트 안경(Even G2) 착용자를 위한 실시간 영어 회화 코치야.
-사용자가 R1 링을 길게 누른 동안 한국어로 말한 내용 전체를 영어로 만들어줘.
+      const promptText = `너는 스마트 안경 착용자를 위한 영어 회화 코치야.
+R1 링을 길게 누른 동안 사용자가 한국어로 말한 내용 전체를 영어로 만들어.
 
-[작성 원칙]
-1. 메인 문장(en): 말한 내용 전체를 담은 "하나의 영어 문장"으로 만들 것. 여러 문장이어도 나누지 말고 연결어(and, but, so, because 등)로 이어 붙이고, 마침표는 맨 끝에 한 번만 찍을 것.
-2. 누락 금지: 사용자가 말한 내용을 하나도 빼지 말 것.
-3. 유사 문장(similar): 메인 문장과 같은 뜻을 다른 표현으로 쓴 "한 문장짜리" 후보를 2~3개 만들 것. 각 후보도 반드시 문장 하나여야 하며, 내용을 나누거나 줄이지 말 것.
-4. 영어 난이도: 중학교 수준의 기초 초보자 맞춤. 쉬운 구어체 단어와 생활 패턴 위주로 작성.
-5. 한글 번역: 각 영어 문장의 뜻을 한국 사람이 실제로 쓰는 자연스러운 한국어로 번역할 것.
-6. 출력 형식: 반드시 순수 JSON으로만 응답할 것:
-{
-  "korean": "사용자가 말한 한국어 원문 전체",
-  "en": "메인 영어 한 문장",
-  "ko_natural": "(메인 문장의 자연스러운 한국어 번역)",
-  "similar": [
-    { "en": "유사 영어 한 문장 1", "ko_natural": "(번역 1)" },
-    { "en": "유사 영어 한 문장 2", "ko_natural": "(번역 2)" }
-  ]
-}${fallbackText ? `\n사용자 입력 텍스트: "${fallbackText}"` : ""}`;
+규칙:
+1. en: 말한 내용 전체를 담은 영어 한 문장. 연결어(and, but, so, because)로 잇고 마침표는 한 번만.
+2. 내용을 빼지 말 것. 쉬운 구어체 단어만 사용(중학교 수준).
+3. ko_natural: en의 자연스러운 한국어 번역.
+4. similar: 같은 뜻의 다른 영어 한 문장 2개와 각각의 한국어 번역.
+JSON만 출력:
+{"en":"...","ko_natural":"...","similar":[{"en":"...","ko_natural":"..."},{"en":"...","ko_natural":"..."}]}${fallbackText ? `\n사용자 입력 텍스트: "${fallbackText}"` : ""}`;
 
       const parts = [{ text: promptText }];
       if (base64Wav) {
@@ -4961,6 +4952,7 @@ ${transcript}`;
         });
       }
 
+      const pttT0 = performance.now();
       try {
         const res = await fetchWithKeyFailover(
           (k) => `https://generativelanguage.googleapis.com/v1beta/models/${getReplyModelId()}:generateContent?key=${encodeURIComponent(k)}`,
@@ -4971,7 +4963,7 @@ ${transcript}`;
               contents: [{ parts }],
               generationConfig: {
                 temperature: 0.7,
-                maxOutputTokens: 900,
+                maxOutputTokens: 400,
                 responseMimeType: "application/json"
               }
             })
@@ -4986,13 +4978,14 @@ ${transcript}`;
         const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
         const cleaned = rawText.replace(/^```(?:json)?\s*/i, "").replace(/```$/i, "").trim();
         const parsed = JSON.parse(cleaned);
-        // 메인 한 문장(en) + 유사 문장(similar) 최대 3개. 없으면 예전 pairs/suggestions 형식으로 대체
+        console.log(`[PTT 응답시간] ${Math.round(performance.now() - pttT0)}ms`);
+        // 메인 한 문장(en) + 유사 문장(similar) 최대 2개. 없으면 예전 pairs/suggestions 형식으로 대체
         let list = [];
         if (parsed && typeof parsed.en === "string" && parsed.en.trim()) {
           const mainItem = { en: parsed.en.trim(), ko: parsed.korean || "", ko_natural: parsed.ko_natural || "" };
           const similarItems = (Array.isArray(parsed.similar) ? parsed.similar : [])
             .filter((x) => x && typeof x.en === "string" && x.en.trim())
-            .slice(0, 3)
+            .slice(0, 2)
             .map((x) => ({ en: x.en.trim(), ko: "", ko_natural: x.ko_natural || "" }));
           list = [mainItem, ...similarItems];
         } else if (Array.isArray(parsed?.pairs)) {
