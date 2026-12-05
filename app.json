@@ -1,27 +1,12 @@
 {
-  "edition": "202601",
-  "package_id": "com.personal.livetranslate",
-  "name": "LiveTranslate",
-  "version": "0.1.58",
-  "description": "Personal Live Translate HUD for Even G2",
+  "name": "Even G2 Lens",
+  "package_id": "com.jkc1031.eveng2lens",
+  "version": "1.0.34",
+  "description": "Even Realities G2 스마트 글래스용 AI 자동 비전 요약 및 음성 질문 앱",
   "entrypoint": "index.html",
-  "min_sdk_version": "0.1.6",
-  "supported_languages": [
-    "ko",
-    "en"
-  ],
   "permissions": [
-    {
-      "name": "g2-microphone",
-      "desc": "Capture voice input from Even G2 glasses microphone for real-time translation"
-    },
-    {
-      "name": "phone-microphone",
-      "desc": "Capture voice input from smartphone or device microphone"
-    },
-    {
-      "name": "network",
-      "desc": "Connect to Gemini Live and translation API endpoints"
-    }
+    "camera",
+    "microphone",
+    "network"
   ]
 }
