@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.68</title>
+  <title>Even G2 Live Translate HUD v0.1.69</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.68</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.69</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -4912,6 +4912,8 @@ ${transcript}`;
       forceReturnToTranslation();
     }
 
+    let pttThinkingUnsupported = false;
+
     async function readGeminiSseText(res, onUpdate) {
       if (!res.body || typeof res.body.getReader !== "function") {
         const d = await res.json();
@@ -5023,21 +5025,26 @@ JSON만 출력:
         }
       };
       try {
-        const res = await fetchWithKeyFailover(
-          (k) => `https://generativelanguage.googleapis.com/v1beta/models/${getReplyModelId()}:streamGenerateContent?alt=sse&key=${encodeURIComponent(k)}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [{ parts }],
-              generationConfig: {
-                temperature: 0.7,
-                maxOutputTokens: 400,
-                responseMimeType: "application/json"
-              }
-            })
+        const pttUrl = (k) => `https://generativelanguage.googleapis.com/v1beta/models/${getReplyModelId()}:streamGenerateContent?alt=sse&key=${encodeURIComponent(k)}`;
+        const pttBody = (withThinkingOff) => JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: {
+            temperature: 0.7,
+            maxOutputTokens: 400,
+            responseMimeType: "application/json",
+            ...(withThinkingOff ? { thinkingConfig: { thinkingBudget: 0 } } : {})
           }
-        );
+        });
+        const pttHeaders = { "Content-Type": "application/json" };
+        // 사고 설정을 모델이 거부(400)하면 키가 잘못 차단되지 않도록 차단 상태를 되돌리고 설정 없이 재시도
+        const pttKeyCooldownSnapshot = new Map(keyCooldownMap);
+        let res = await fetchWithKeyFailover(pttUrl, { method: "POST", headers: pttHeaders, body: pttBody(!pttThinkingUnsupported) });
+        if (res.status === 400 && !pttThinkingUnsupported) {
+          keyCooldownMap.clear();
+          pttKeyCooldownSnapshot.forEach((v, k) => keyCooldownMap.set(k, v));
+          pttThinkingUnsupported = true;
+          res = await fetchWithKeyFailover(pttUrl, { method: "POST", headers: pttHeaders, body: pttBody(false) });
+        }
 
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}`);
@@ -5124,7 +5131,7 @@ JSON만 출력:
       console.log("[R1 PTT] Long press released - chunks:", ptAudioChunks.length);
       ptQaState.status = "thinking";
       if (evenBridge) {
-        pushTextToEvenG2("[AI 번역 중..]\n한국어를 분석하여 영어 표현을 생성하고 있습니다...", true, true);
+        pushTextToEvenG2("[AI 번역 중..]", true, true);
       }
 
       // 수집된 오디오 또는 음성 피크 검사 후 Gemini 호출
