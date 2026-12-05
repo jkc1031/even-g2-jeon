@@ -1,4 +1,5 @@
-Even G2 Live Translate HUD v0.1.131
+Even G2 Live Translate HUD v0.1.132
+- v0.1.132: 1탭 일시정지 헤더는 PAUSED, 2탭 예상 답변 대기 헤더만 Working... 으로 분리.
 - v0.1.131: 1탭 350ms 보류 로직 제거. 이븐 G2 기본 1탭/2탭 동작 사용.
 - v0.1.130: R1 손을 뗀 뒤 분석 중 화면을 Working... | 언어 | 경과시간 헤더 형식으로 표시.
 - v0.1.129: R1 길게 누름(PTT) 입력 화면 상단을 LISTENING | 언어 | 경과시간 | 볼륨 헤더로 변경.
