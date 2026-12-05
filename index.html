@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.86</title>
+  <title>Even G2 Live Translate HUD v0.1.87</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.86</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.87</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -4330,28 +4330,70 @@ ${transcript}`;
     // 안경 화면에 한 번에 보이는 줄 수(실기기 관찰 기준 사용자 선택값 9줄, 최신 문장이 잘리지 않도록 조정).
     // 넘치는 오래된 줄은 위에서 빠지고, 최신 문장은 항상 화면 맨 아래에 보임.
     const G2_VISIBLE_LINES = 9;
-    // 한 줄에 들어가는 대략적인 글자 수 (줄바꿈 추정용, 실기기 확인 후 조정 가능)
-    const G2_CHARS_PER_LINE = 40;
-    // 긴 줄을 화면 폭에 맞춰 여러 줄로 나눔 (공백 기준, 공백이 없으면 글자 단위로 자름)
-    function g2WrapLine(line, width) {
+    // 한 줄의 화면 폭 한도 (칸 단위). 한글·한자·전각 문자는 2칸, 영문·숫자·기호는 1칸으로 계산.
+    // 한글 40글자 = 80칸 (기존 한글 줄 폭과 동일), 영어는 한 줄에 약 80글자까지 들어감 (실기기 확인 후 조정 가능)
+    const G2_LINE_UNITS = 80;
+    function g2CharUnits(ch) {
+      const c = ch.codePointAt(0);
+      if (
+        (c >= 0xAC00 && c <= 0xD7A3) || // 한글 음절
+        (c >= 0x1100 && c <= 0x11FF) || // 한글 자모
+        (c >= 0x3130 && c <= 0x318F) || // 한글 호환 자모
+        (c >= 0x3000 && c <= 0x303F) || // CJK 기호·문장부호
+        (c >= 0x3040 && c <= 0x30FF) || // 일본어 가나
+        (c >= 0x4E00 && c <= 0x9FFF) || // 한자
+        (c >= 0xFF00 && c <= 0xFFEF)    // 전각 문자
+      ) return 2;
+      return 1;
+    }
+    function g2TextUnits(str) {
+      let n = 0;
+      for (const ch of str) n += g2CharUnits(ch);
+      return n;
+    }
+    // 긴 줄을 화면 폭(칸)에 맞춰 여러 줄로 나눔 (공백 기준, 한 단어가 폭보다 길면 글자 단위로 자름)
+    function g2WrapLine(line, width = G2_LINE_UNITS) {
       const rows = [];
       let cur = "";
+      let curU = 0;
+      const pushCur = () => {
+        if (cur) rows.push(cur);
+        cur = "";
+        curU = 0;
+      };
       for (const word of line.split(" ")) {
-        let w = word;
-        while (w.length > width) {
-          if (cur) { rows.push(cur); cur = ""; }
-          rows.push(w.slice(0, width));
-          w = w.slice(width);
+        if (!word) continue;
+        const wu = g2TextUnits(word);
+        if (wu > width) {
+          // 한 단어가 한 줄보다 길면 글자 단위로 자름
+          pushCur();
+          let chunk = "";
+          let cu = 0;
+          for (const ch of word) {
+            const u = g2CharUnits(ch);
+            if (cu + u > width) {
+              rows.push(chunk);
+              chunk = "";
+              cu = 0;
+            }
+            chunk += ch;
+            cu += u;
+          }
+          cur = chunk;
+          curU = cu;
+          continue;
         }
-        const cand = cur ? cur + " " + w : w;
-        if (cand.length > width) {
-          if (cur) rows.push(cur);
-          cur = w;
+        const sep = cur ? 1 : 0;
+        if (curU + sep + wu > width) {
+          pushCur();
+          cur = word;
+          curU = wu;
         } else {
-          cur = cand;
+          cur = cur ? cur + " " + word : word;
+          curU += sep + wu;
         }
       }
-      if (cur) rows.push(cur);
+      pushCur();
       return rows;
     }
     function formatForEvenG2(rawText) {
@@ -4360,7 +4402,7 @@ ${transcript}`;
       if (!text) return "";
       const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
       const visual = [];
-      for (const l of lines) visual.push(...g2WrapLine(l, G2_CHARS_PER_LINE));
+      for (const l of lines) visual.push(...g2WrapLine(l, G2_LINE_UNITS));
       // 최신 G2_VISIBLE_LINES줄만 보냄 → 최신 문장이 항상 보임
       return visual.slice(-G2_VISIBLE_LINES).join("\n");
     }
