@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.117</title>
+  <title>Even G2 Live Translate HUD v0.1.118</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.117</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.118</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -2621,7 +2621,7 @@ ${contextText}`;
       }
 
       // G2 안경 렌즈 디스플레이 동기화 (BLE 쓰로틀링 전송)
-      // v0.1.117: 안경에는 번역문(위) + 원문(아래, 괄호) 표시. 순서 반전 설정 반영.
+      // v0.1.118: 안경에는 번역문(위) + 원문(아래, 괄호) 표시. 순서 반전 설정 반영.
       const g2Active = g2BlockFromPair(currentTranslated, currentOriginal);
       if (!isReplyOverlayOpen && (g2Active || g2RecentLines.length)) pushTextToEvenG2(g2ComposeGlasses(g2Active), false);
 
@@ -4183,7 +4183,7 @@ ${transcript}`;
       const pad = (n) => String(n).padStart(2, "0");
       return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
     }
-    // v0.1.117: 헤더 = 상태 | 번역 언어 | 경과 시간 | 마이크 막대(5칸)
+    // v0.1.118: 헤더 = 상태 | 번역 언어 | 경과 시간 | 마이크 막대(5칸)
     // 예: LIVE | EN | 05:12 |||..   /   PAUSED | EN | 05:12 .....
     function g2HeaderLine() {
       const live = isRunning && isPaused ? "PAUSED" : (($("hudLiveLabel") ? $("hudLiveLabel").textContent : "").trim() || "STANDBY");
@@ -4236,7 +4236,7 @@ ${transcript}`;
       const header = g2HeaderLine();
       const text = String(rawText || "").replace(/\r\n/g, "\n").trim();
       if (!text) return header;
-      // v0.1.117: 자막은 최신 5줄만 표시 (헤더 1줄 + 자막 5줄) (안경 하단 스크롤에 최신 문장이 가려지지 않도록)
+      // v0.1.118: 자막은 최신 5줄만 표시 (헤더 1줄 + 자막 5줄) (안경 하단 스크롤에 최신 문장이 가려지지 않도록)
       // 줄 폭은 글자 종류별 폭 기준(한글 1, 영문 0.5, 공백 0.3)으로 계산해 한글/영문 모두 오른쪽 끝까지 씀
       const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
       const visual = [];
@@ -4341,10 +4341,12 @@ ${transcript}`;
     }
 
     // 안경용 한 덩어리 텍스트: PC 화면과 같은 규칙(resolveDisplayPair)으로 원문/번역을 함께 구성
-    // v0.1.117: 1번 자막(위) = 번역문, 2번 자막(아래) = 원문 (괄호). 순서 반전 시 위/아래를 맞바꿈.
+    // v0.1.118: 1번 자막(위) = 번역문, 2번 자막(아래) = 원문 (괄호). 순서 반전 시 위/아래를 맞바꿈.
     function g2BlockFromPair(translated, original) {
       const t = (translated || "").trim();
       const o = (original || "").trim();
+      // v0.1.118: 보조 자막 OFF면 안경에는 번역문만 표시 (원문 괄호 없음)
+      if (!showDualSub) return t || o;
       const pri = isOrderSwapped ? o : t;
       const sec = isOrderSwapped ? t : o;
       const primary = pri || sec;
@@ -4819,14 +4821,13 @@ ${transcript}`;
 
 [작성 및 번역 원칙]
 1. 영어 난이도: 중학교 수준의 기초 초보자 맞춤. 어려운 단어나 학술 문법은 배제하고 쉬운 구어체 단어와 생활 패턴 위주로 작성.
-2. 사용자가 말한 뜻을 그대로 살려서 영어 문장 1개만 만들 것. 여러 개나 유사 표현은 만들지 말 것.
-3. 한글 번역 원칙 (자연스러운 한국어): 영어 문장의 뜻을 한국 사람이 실제로 쓰는 자연스러운 한국어 한 문장으로 번역할 것. 직역투나 어순 그대로의 번역은 피하고, 짧고 부드럽게 쓸 것.
-   (예: "Where is the bathroom?" -> "화장실이 어디에 있어요?")
+2. "en": 사용자가 말한 한국어 뜻을 그대로 살려서 영어 문장 1개만 만들 것. 여러 개나 유사 표현은 만들지 말 것.
+3. "ko_natural": 사용자가 실제로 말한 한국어 원문을 음성 인식 오류만 바로잡아 자연스러운 한국어 한 문장으로 정리할 것. 영어를 다시 번역한 문장이 아님.
 4. 출력 형식: 반드시 순수 JSON으로만 응답할 것:
 {
-  "korean": "인식한 한국어 요약",
+  "korean": "인식한 한국어 원문",
   "suggestions": [
-    { "en": "쉬운 구어체 영어 문장", "ko_natural": "(자연스러운 한국어)" }
+    { "en": "쉬운 구어체 영어 문장", "ko_natural": "(사용자가 말한 한국어 원문 정리본)" }
   ]
 }${fallbackText ? `\n사용자 입력 텍스트: "${fallbackText}"` : ""}`;
 
@@ -4874,7 +4875,7 @@ ${transcript}`;
         ptQaState.status = "answered";
         ptQaState.korean = parsed.korean || fallbackText || "한국어 음성";
 
-        // 안경 화면 포맷팅: 최상단 헤더 + 영어 문장 1개 & 한글 번역 1줄
+        // 안경 화면 포맷팅: 최상단 헤더 + 영어 번역 1문장 & 한국어 원문 1줄
         const lines = ["[AI 영작 · 1번: 통역 복귀]"];
         list.slice(0, 1).forEach((item, idx) => {
           lines.push(`${idx + 1}. ${item.en}`);
@@ -5316,7 +5317,7 @@ ${transcript}`;
       if (!evenFreeze) {
         setConnectionStatus(`일시정지 중 (${getMicSourceLabel()} 유지)`, "paused");
       }
-      // v0.1.117: 일시정지 표시는 상단 헤더의 LIVE 자리에 PAUSED로 표기 (하단 [일시정지됨] 줄 제거)
+      // v0.1.118: 일시정지 표시는 상단 헤더의 LIVE 자리에 PAUSED로 표기 (하단 [일시정지됨] 줄 제거)
       pushTextToEvenG2(g2ComposeGlasses(""), true);
       renderHudActive();
       if (!silent) {
