@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.98</title>
+  <title>Even G2 Live Translate HUD v0.1.99</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.98</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.99</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -4318,7 +4318,7 @@ ${transcript}`;
       const badge = ($("hudLangBadge") ? $("hudLangBadge").textContent : "").replace(/\s+/g, " ").trim();
       const hhmm = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Seoul" });
       const active = isRunning && !isPaused;
-      const on = active ? Math.round(Math.max(0, Math.min(1, liveMicLevel)) * 8) : 0;
+      const on = active ? Math.round(Math.max(0, Math.min(1, liveMicLevel * 8)) * 8) : 0;
       const meter = "|".repeat(on) + ".".repeat(8 - on);
       return [live, badge, hhmm].filter(Boolean).join(" | ") + " " + meter;
     }
@@ -4432,11 +4432,10 @@ ${transcript}`;
 
     // 안경용 한 덩어리 텍스트: PC 화면과 같은 규칙(resolveDisplayPair)으로 원문/번역을 함께 구성
     function g2BlockFromPair(translated, original) {
+      // v0.1.99: 안경에는 번역문(t)만 보낸다. 순서 반전/보조 자막 설정과 무관하게 원문은 절대 안 보냄.
       const t = (translated || "").trim();
-      const o = (original || "").trim();
       if (!t) return "";
-      const pair = resolveDisplayPair(t, o, resolveActiveTargetLang(), showDualSub);
-      return [pair.main, pair.sub].filter(Boolean).join("\n");
+      return t;
     }
 
     function g2ComposeGlasses(active) {
@@ -4600,6 +4599,8 @@ ${transcript}`;
       }
       setConnectionStatus("이븐 G2 연결 중...", "connecting");
       evenDspReset();
+      // v0.1.99: 이븐 안경 오디오는 항상 16kHz. PC 세션의 샘플레이트(예: 48kHz)가 남아 잘못 리샘플링되는 것을 막음
+      audioRate = 16000;
       g2RecentLines = [];
       try {
         evenBridge = await sdk.waitForEvenAppBridge();
@@ -4763,12 +4764,13 @@ ${transcript}`;
     let lastPtGlassesMeterPush = 0;
 
     function measurePcmLevel(rawPcm) {
+      // v0.1.99: 평균 절댓값 대신 RMS(0~1). 웹/안경 막대가 같은 기준을 씀
       if (!rawPcm) return 0;
-      let sum = 0;
+      let sumSq = 0;
       let count = 0;
       if (rawPcm instanceof Int16Array) {
         for (let i = 0; i < rawPcm.length; i += 4) {
-          sum += Math.abs(rawPcm[i]);
+          sumSq += rawPcm[i] * rawPcm[i];
           count++;
         }
       } else {
@@ -4776,16 +4778,17 @@ ${transcript}`;
         const n = u8.byteLength >> 1;
         const dv = new DataView(u8.buffer, u8.byteOffset, n * 2);
         for (let i = 0; i < n; i += 4) {
-          sum += Math.abs(dv.getInt16(i * 2, true));
+          const v = dv.getInt16(i * 2, true);
+          sumSq += v * v;
           count++;
         }
       }
       if (count === 0) return 0;
-      return Math.min(1, (sum / count) / 8000);
+      return Math.min(1, Math.sqrt(sumSq / count) / 32768);
     }
 
     function ptComposeGlassesListeningHud() {
-      const on = Math.round(Math.max(0, Math.min(1, ptMicLevel)) * 8);
+      const on = Math.round(Math.max(0, Math.min(1, ptMicLevel * 8)) * 8);
       const meter = "|".repeat(on) + ".".repeat(8 - on);
       return `[마이크 입력중..] ${meter}\n(한국어로 편하게 말씀하세요)\n손을 떼면 AI 추천 영어 표현이 나옵니다.`;
     }
