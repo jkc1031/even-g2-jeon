@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.91</title>
+  <title>Even G2 Live Translate HUD v0.1.92</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.91</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.92</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -274,7 +274,7 @@
       </button>
       <span id="topStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800/90 text-slate-300 border border-slate-700/70">
         <span id="topStatusDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
-        <span id="topStatusText">통역 대기 중</span>
+        <span id="topStatusText">대기 중</span>
       </span>
     </div>
   </header>
@@ -458,7 +458,7 @@
           <div class="flex items-center justify-between mb-2.5">
             <div>
               <p class="text-xs font-semibold text-slate-100">영어통역</p>
-              <p id="phoneSubStatus" class="text-[11px] text-slate-400 mt-0.5">통역 대기 중</p>
+              <p id="phoneSubStatus" class="text-[11px] text-slate-400 mt-0.5">연결 대기 중</p>
             </div>
             <div class="flex items-center gap-1.5">
               <span id="evenSoundState" class="text-[10px] font-semibold"></span>
@@ -731,17 +731,6 @@
                 </div>
               </div>
 
-              <div class="flex items-center justify-between pt-1 mb-2.5">
-                <div>
-                  <p class="text-xs text-slate-200">양방향 통역 (한국어 ↔ 상대 언어)</p>
-                  <p class="text-[11px] text-slate-500">끄면 한 방향만 번역 · 켜면 한국어와 선택한 언어 두 방향을 동시에 통역 (기본 OFF)</p>
-                </div>
-                <label class="relative inline-flex items-center cursor-pointer">
-                  <input id="bidiToggle" type="checkbox" class="sr-only peer" />
-                  <div class="w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500/40 border border-slate-600 peer-checked:border-emerald-400 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-200 peer-checked:after:bg-emerald-400 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
-                </label>
-              </div>
-
 <div>
                 <label for="modelInput" class="block text-[11px] text-slate-400 mb-1">실시간 모델</label>
                 <input id="modelInput" type="text" value="gemini-3.5-live-translate-preview"
@@ -991,10 +980,7 @@
               <div>
                 <div class="flex items-center justify-between mb-1">
                   <label for="apiKeyInput" class="block text-[11px] text-slate-400">Gemini API 키 풀 (부하 분산)</label>
-                  <div class="flex items-center gap-2">
-                    <span id="apiKeyCountBadge" class="text-[10px] text-emerald-400 font-mono">0개 등록됨</span>
-                    <button id="btnRevealKeyList" type="button" class="text-[10px] text-slate-400 hover:text-slate-200 border border-slate-700/80 rounded px-1.5 py-0.5">보기</button>
-                  </div>
+                  <span id="apiKeyCountBadge" class="text-[10px] text-emerald-400 font-mono">0개 등록됨</span>
                 </div>
                 <div class="flex items-center gap-1.5">
                   <div class="relative flex-1">
@@ -1398,34 +1384,19 @@
       const loading = $("hudReplyLoading");
       if (loading) loading.classList.add("hidden");
       if (overlay) overlay.classList.add("hidden");
-      pushTextToEvenG2(g2ComposeGlasses("") || G2_WAIT_TEXT, true, true);
+      pushTextToEvenG2(g2ComposeGlasses("") || "실시간 통역 대기 중", true, true);
       updateR1FooterGuide();
       scrollHudToBottom();
     }
 
-    // [양방향 분리 1/3] 양방향 ON/OFF 설정 (기본 OFF)
-    let bidiEnabled = store.get("g2_bidi_enabled", "false") === "true";
-
-    // 양방향 상대 언어 판정: 한쪽이 한국어(ko)이고 다른 쪽이 상대 언어일 때만 상대 언어 코드 반환
-    // 제외: auto(입력 언어 불명), ar/hi/bn(음성인식 전용·번역 출력 불가), 같은 언어
-    const BIDI_EXCLUDED_LANGS = ["auto", "ko", "ar", "hi", "bn"];
-
-    function getBidiPartner() {
+    function isCurrentBidi() {
       const src = $("srcLangSelect") ? $("srcLangSelect").value : "";
       const dst = $("dstLangSelect") ? $("dstLangSelect").value : "";
-      if (!src || !dst || src === dst) return null;
-      if (src === "ko" && !BIDI_EXCLUDED_LANGS.includes(dst)) return dst;
-      if (dst === "ko" && !BIDI_EXCLUDED_LANGS.includes(src)) return src;
-      return null;
-    }
-
-    // 양방향 실제 동작 여부: 설정 ON + 상대 언어 쌍(한국어↔X)일 때만 true
-    function isBidiActive() {
-      return bidiEnabled && getBidiPartner() !== null;
+      return (src === "ko" && dst === "en") || (src === "en" && dst === "ko");
     }
 
     function extractRecentReplyContext() {
-      const isBidi = isBidiActive();
+      const isBidi = isCurrentBidi();
       let items = [];
 
       if (groupMode === "paragraph") {
@@ -1560,7 +1531,7 @@ ${contextText}`;
         lastVoiceTs = 0;
         preRoll = [];
         updateMainButton(true, false);
-        const isDualBidi = (activeEngineMode === "live-translate" && isBidiActive());
+        const isDualBidi = (activeEngineMode === "live-translate" && isBidiPairMode(activeTargetLang));
         const primaryOpen = isWsReady && ws && ws.readyState === WebSocket.OPEN;
         const secondaryOpen = !isDualBidi || (isWsSecondaryReady && wsSecondary && wsSecondary.readyState === WebSocket.OPEN);
         if (!primaryOpen || !secondaryOpen) {
@@ -1583,7 +1554,7 @@ ${contextText}`;
         ? currentTranslated
         : (stableBuffer && stableBuffer.trim())
         ? stableBuffer
-        : G2_WAIT_TEXT;
+        : "[실시간 통역]\n상대방의 음성을 듣고 있습니다...";
       if (evenBridge) {
         Promise.resolve(pushTextToEvenG2(returnHudText, true, true)).catch((e) => console.warn("안경 복귀 전송 실패:", e));
         if (selectedMicSource === "even" && !evenAudioActive && window.EvenSDK) {
@@ -1910,6 +1881,15 @@ ${contextText}`;
       return splitIntoSentences(text).join("\n");
     }
 
+    function isBidiPairMode(langVal) {
+      const src = $("srcLangSelect") ? $("srcLangSelect").value : "";
+      const dst = $("dstLangSelect") ? $("dstLangSelect").value : "";
+      if ((src === "ko" && dst === "en") || (src === "en" && dst === "ko")) {
+        return true;
+      }
+      return langVal === "ko-en";
+    }
+
     function getApiTargetCode(langVal) {
       if ($("dstLangSelect") && $("dstLangSelect").value) {
         return $("dstLangSelect").value;
@@ -1950,30 +1930,30 @@ ${contextText}`;
         };
       }
 
-      // 한↔영 양방향 모드도 보조 자막(원문/번역)을 함께 표시 (langVal "ko-en" 단축 반환 제거)
+      if (langVal === "ko-en") {
+        return { main: t, sub: "" };
+      }
+
       const hasSub = dualEnabled && t && o && !isSameLangPair(t, o);
 
       // 기본 모드 (isOrderSwapped === false):
       // main (좌/상/상행) = 원문(o || t), sub (우/하/하행) = 번역문(t)
       // 반전 모드 (isOrderSwapped === true):
       // main (좌/상/상행) = 번역문(t || o), sub (우/하/하행) = 원문(o)
-      // 분할없음(줄 아래) 보조 자막만 괄호로 감싸기: 기본 "한글 / (영어)", 반전 "영어 / (한글)"
-      const wrapSubParen = getEffectiveSubLayout() === "below";
-      const paren = (v) => (wrapSubParen && v && !(v.startsWith("(") && v.endsWith(")")) ? `(${v})` : v);
       if (isOrderSwapped) {
         return {
           main: t || o,
-          sub: hasSub ? paren(o) : ""
+          sub: hasSub ? o : ""
         };
       }
       return {
         main: o || t,
-        sub: hasSub ? paren(t) : ""
+        sub: hasSub ? t : ""
       };
     }
 
     function isAlreadyTargetLang(text, targetLang) {
-      if (isBidiActive()) return false;
+      if (isBidiPairMode(targetLang)) return false;
       const apiLang = getApiTargetCode(targetLang);
       const cleaned = text.replace(/[\s\d\p{P}\p{S}]/gu, "");
       if (!cleaned) return true;
@@ -2009,9 +1989,8 @@ ${contextText}`;
         ? `\nRecent conversation context (for tone and pronoun continuity only; do NOT repeat it):\n${recentContext}\n`
         : "";
 
-      const bidiOther = LANG_NAMES[getBidiPartner()] || "English";
-      const basePromptText = isBidiActive()
-        ? `You are a real-time bidirectional Korean-${bidiOther} subtitle translator for smart glasses. If the text is in Korean, translate it naturally into ${bidiOther}. If the text is in ${bidiOther} (or any other language), translate it naturally into Korean. Return ONLY the translated text without quotes or explanations.${contextBlock}\nText to translate: ${text}`
+      const basePromptText = isBidiPairMode(targetLang)
+        ? `You are a real-time bidirectional Korean-English subtitle translator for smart glasses. If the text is in Korean, translate it naturally into English. If the text is in English (or any other language), translate it naturally into Korean. Return ONLY the translated text without quotes or explanations.${contextBlock}\nText to translate: ${text}`
         : `Translate the following spoken text naturally into ${LANG_NAMES[targetLang] || "Korean"} for smart glasses subtitles. Return ONLY the translated text without quotes or explanations.${contextBlock}\nText to translate: ${text}`;
 
       const promptText = (isCorrectionEnabled() ? CORRECTION_PREFIX : "") + basePromptText;
@@ -2127,8 +2106,8 @@ ${contextText}`;
     function isEvenMicOn() {
       return store.get("g2_mic_source_v3", "even") === "even";
     }
-    let groupMode = store.get("g2_group_mode", "paragraph");
-    if (!["sentence", "paragraph"].includes(groupMode)) groupMode = "paragraph";
+    let groupMode = store.get("g2_group_mode", "sentence");
+    if (!["sentence", "paragraph"].includes(groupMode)) groupMode = "sentence";
 
     function getMainFontSize() {
       const el = $("fontSizeRange");
@@ -2146,9 +2125,9 @@ ${contextText}`;
     // 좌|우 / 상|하: 보조 자막 강제 ON. 한↔영 양방향 모드에서는 줄 아래 방식으로 고정
     function getEffectiveSubLayout() {
       if (subLayoutMode === "none") {
-        return showDualSub ? "below" : "none";
+        return (showDualSub && !isCurrentBidi()) ? "below" : "none";
       }
-      if (isBidiActive()) return "below";
+      if (isCurrentBidi()) return "below";
       return subLayoutMode;
     }
 
@@ -2487,7 +2466,7 @@ ${contextText}`;
     function makeHudLine(item, fs, subFs, isBidi, showDual, effLayout) {
       const text = typeof item === "string" ? item : (item?.text || "");
       const orig = typeof item === "string" ? "" : (item?.orig || "");
-      const pair = resolveDisplayPair(text, orig, "", showDual);
+      const pair = resolveDisplayPair(text, orig, isBidi ? "ko-en" : "", showDual);
       const hasSub = Boolean(pair.sub);
       const paraCls = groupMode === "paragraph" ? " hud-para-item" : "";
 
@@ -2564,7 +2543,7 @@ ${contextText}`;
       const maxPrev = parseInt($("prevLinesRange").value, 10);
       const fs = getMainFontSize();
       const subFs = getSubFontSize();
-      const isBidi = isBidiActive();
+      const isBidi = isCurrentBidi();
       const eff = getEffectiveSubLayout();
       const displayItems = getDisplayHudItems(isBidi);
       const visiblePrev = maxPrev > 0 ? displayItems.slice(-maxPrev) : [];
@@ -2577,7 +2556,7 @@ ${contextText}`;
         visiblePrev.forEach((item) => {
           const text = typeof item === "string" ? item : (item?.text || "");
           const orig = typeof item === "string" ? "" : (item?.orig || "");
-          const pair = resolveDisplayPair(text, orig, "", showDualSub);
+          const pair = resolveDisplayPair(text, orig, isBidi ? "ko-en" : "", showDualSub);
 
           const topLine = document.createElement("div");
           topLine.className = `hud-line font-medium leading-normal tracking-tight break-keep${paraCls}`;
@@ -2628,7 +2607,7 @@ ${contextText}`;
 
       const fs = getMainFontSize();
       const subFs = getSubFontSize();
-      const isBidi = isBidiActive();
+      const isBidi = isCurrentBidi();
       const frag = document.createDocumentFragment();
       items.forEach((item) => frag.appendChild(makeHudLine(item, fs, subFs, isBidi, showDualSub, eff)));
       hudEls.prev.appendChild(frag);
@@ -2643,7 +2622,7 @@ ${contextText}`;
       let text = null;
       let opacity = "1";
       let subText = "";
-      const isBidi = isBidiActive();
+      const isBidi = isCurrentBidi();
       const eff = getEffectiveSubLayout();
       const fs = getMainFontSize();
       const subFs = getSubFontSize();
@@ -2667,12 +2646,12 @@ ${contextText}`;
           subText = formatLiveParagraphs(pair.sub);
         } else if (isRunning && hudLines.length === 0) {
           const micTitle = getMicSourceLabel();
-          text = isWsReady ? "통역 대기 중" : `${micTitle} 연결 중...`;
+          text = isWsReady ? `${micTitle} 듣는 중...` : `${micTitle} 연결 중...`;
           opacity = "0.85";
         }
       } else if (isRunning && hudLines.length === 0) {
         const micTitle = getMicSourceLabel();
-          text = isWsReady ? "통역 대기 중" : `${micTitle} 연결 중...`;
+          text = isWsReady ? `${micTitle} 듣는 중...` : `${micTitle} 연결 중...`;
         opacity = "0.85";
       } else if (isRunning || isDemoRunning) {
         text = "";
@@ -2725,13 +2704,6 @@ ${contextText}`;
       // G2 안경 렌즈 디스플레이 동기화 (BLE 쓰로틀링 전송)
       // 안경에는 번역문만 표시 (번역 전 원문이 잠깐 보였다가 바뀌는 현상 방지)
       const g2Active = g2BlockFromPair(currentTranslated, currentOriginal);
-      // 새 음성 입력(번역 문장 변경)이 들어올 때마다 30초 무입력 타이머를 다시 시작
-      if (g2Active && g2Active !== g2LastActiveText && !isPaused) {
-        g2LastActiveText = g2Active;
-        g2ArmIdleTimer();
-      } else if (!g2Active) {
-        g2LastActiveText = "";
-      }
       if (!isReplyOverlayOpen && (g2Active || g2RecentLines.length)) pushTextToEvenG2(g2ComposeGlasses(g2Active), false);
 
       scheduleHud();
@@ -3297,7 +3269,7 @@ ${transcript}`;
 
       const cleaned = currentTranslated.trim();
       const cleanedOrig = currentOriginal.trim();
-      const isBidi = isBidiActive();
+      const isBidi = isCurrentBidi();
       isInterimActive = false;
 
       let commitTranslated = cleaned;
@@ -3790,18 +3762,11 @@ ${transcript}`;
     // =========================================================================
     // 7. Gemini Live WebSocket 세션 생성 및 관리 (양방향 에코 차단 포함)
     // =========================================================================
-    // 2/3: 진단 로그 헬퍼 (콘솔 + 선택적 토스트). 단방향/양방향 원인 확인용.
-    let dbgOutToastShown = false;
-    function dbgLog(tag, msg, toast = false) {
-      try { console.log("[G2-DBG]", tag, msg); } catch (e) {}
-      if (toast) { try { showToast(`[DBG ${tag}] ${String(msg).slice(0, 80)}`, "info"); } catch (e) {} }
-    }
-
     function buildSetupPayload(engineMode, modelName, targetLang, overrideTargetLang = null) {
       const effectiveLang = overrideTargetLang || getApiTargetCode(targetLang);
 
       if (engineMode === "live-translate") {
-        const isDualBidi = isBidiActive();
+        const isDualBidi = isBidiPairMode(targetLang);
         return {
           setup: {
             model: "models/" + modelName,
@@ -3809,7 +3774,7 @@ ${transcript}`;
               responseModalities: ["AUDIO"],
               translationConfig: {
                 targetLanguageCode: effectiveLang,
-                echoTargetLanguage: false // v0.1.91: 단방향에서도 에코 끄고 번역 결과만 출력
+                echoTargetLanguage: !isDualBidi
               }
             },
             inputAudioTranscription: {},
@@ -3834,9 +3799,8 @@ ${transcript}`;
       const srcLangCode = $("srcLangSelect") ? $("srcLangSelect").value : "auto";
       const srcLangName = (srcLangCode !== "auto") ? (LANG_NAMES[srcLangCode] || getLangShortDisplayName(srcLangCode, true)) : null;
 
-      const bidiOtherName = LANG_NAMES[getBidiPartner()] || "English";
-      const sysPrompt = isBidiActive()
-        ? `You are a real-time bidirectional subtitle translator for smart glasses. If the speaker speaks Korean, output ONLY the natural ${bidiOtherName} translation. If the speaker speaks ${bidiOtherName} (or another language), output ONLY the natural Korean translation. Never answer questions, never converse, never add commentary.`
+      const sysPrompt = isBidiPairMode(targetLang)
+        ? `You are a real-time bidirectional subtitle translator for smart glasses. If the speaker speaks Korean, output ONLY the natural English translation. If the speaker speaks English (or another language), output ONLY the natural Korean translation. Never answer questions, never converse, never add commentary.`
         : (srcLangName
             ? `You are a real-time subtitle translator for smart glasses. Translate incoming ${srcLangName} speech accurately and naturally into ${targetLangName}. Output ONLY the translated text without commentary, labels, or explanations.`
             : `You are a real-time subtitle translator for smart glasses. Translate all incoming speech naturally into ${targetLangName}. Output ONLY the translated text without commentary, labels, or explanations.`);
@@ -3894,12 +3858,7 @@ ${transcript}`;
       bidiPendingChunks[streamTag].push(text);
       clearTimeout(bidiFlushTimer);
       bidiFlushTimer = setTimeout(() => {
-        // 1/3: 입력 언어 감지 전 fallback 제거. 감지되지 않은 출력은 버려서 한국어 에코가 먼저 보이는 현상을 막는다.
-        const resolved = getAllowedBidiStream();
-        if (!resolved) {
-          bidiPendingChunks = { KO: [], EN: [] };
-          return;
-        }
+        const resolved = getAllowedBidiStream() || streamTag;
         flushBidiPending(resolved);
       }, 220);
     }
@@ -3920,22 +3879,14 @@ ${transcript}`;
       sessionStartTs = performance.now();
 
       const wsUrl = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=" + encodeURIComponent(activeKey);
-      const isDualBidi = (activeEngineMode === "live-translate" && isBidiActive());
-      const bidiPartnerCode = isDualBidi ? getBidiPartner() : null; // 드롭다운 값은 이미 API 코드
+      const isDualBidi = (activeEngineMode === "live-translate" && isBidiPairMode(activeTargetLang));
 
       const setupSocket = (socket, isSecondary) => {
-        // 메인: 상대 언어 → 한국어 / 보조: 한국어 → 상대 언어 (내부 태그 KO = 한국어, EN = 상대 언어)
-        const overrideLang = isDualBidi ? (isSecondary ? bidiPartnerCode : "ko") : null;
+        const overrideLang = isDualBidi ? (isSecondary ? "en" : "ko") : null;
         const streamTag = isDualBidi ? (isSecondary ? "EN" : "KO") : "MAIN";
 
         socket.onopen = () => {
           const payload = buildSetupPayload(activeEngineMode, activeModelName, activeTargetLang, overrideLang);
-          dbgLog("SETUP", {
-            stream: streamTag, dual: isDualBidi, src: $("srcLangSelect") ? $("srcLangSelect").value : "",
-            dst: $("dstLangSelect") ? $("dstLangSelect").value : "", activeTargetLang, overrideLang,
-            targetLanguageCode: payload?.setup?.generationConfig?.translationConfig?.targetLanguageCode || null,
-            echo: payload?.setup?.generationConfig?.translationConfig?.echoTargetLanguage ?? null
-          }, true);
           socket.send(JSON.stringify(payload));
         };
 
@@ -4049,7 +4000,6 @@ ${transcript}`;
 
           if (activeEngineMode === "live-translate") {
             const inText = sc.inputTranscription?.text || sc.interimInputTranscription?.text;
-            if (inText) dbgLog("IN", `${streamTag} ${inText.slice(0, 60)}`);
             if (inText && !isSecondary) {
               if (sc.interimInputTranscription?.text && !sc.inputTranscription?.text) {
                 if (!currentUtteranceStartTs) currentUtteranceStartTs = Date.now();
@@ -4080,8 +4030,6 @@ ${transcript}`;
             }
 
             if (outText) {
-              dbgLog("OUT", `${streamTag} ${outText.slice(0, 60)}`, !dbgOutToastShown);
-              dbgOutToastShown = true;
               if (isDualBidi) {
                 routeBidiOutput(streamTag, outText);
               } else {
@@ -4090,7 +4038,6 @@ ${transcript}`;
             }
 
             if (sc.turnComplete) {
-              dbgLog("TURN", `${streamTag} complete / active=${activeTargetLang}`);
               if (!isDualBidi || !lastActiveStreamTag || lastActiveStreamTag === streamTag) {
                 commitCurrentLine(false);
               }
@@ -4373,70 +4320,28 @@ ${transcript}`;
     // 안경 화면에 한 번에 보이는 줄 수(실기기 관찰 기준 사용자 선택값 9줄, 최신 문장이 잘리지 않도록 조정).
     // 넘치는 오래된 줄은 위에서 빠지고, 최신 문장은 항상 화면 맨 아래에 보임.
     const G2_VISIBLE_LINES = 9;
-    // 한 줄의 화면 폭 한도 (칸 단위). 한글·한자·전각 문자는 2칸, 영문·숫자·기호는 1칸으로 계산.
-    // 한글 40글자 = 80칸 (기존 한글 줄 폭과 동일), 영어는 한 줄에 약 80글자까지 들어감 (실기기 확인 후 조정 가능)
-    const G2_LINE_UNITS = 80;
-    function g2CharUnits(ch) {
-      const c = ch.codePointAt(0);
-      if (
-        (c >= 0xAC00 && c <= 0xD7A3) || // 한글 음절
-        (c >= 0x1100 && c <= 0x11FF) || // 한글 자모
-        (c >= 0x3130 && c <= 0x318F) || // 한글 호환 자모
-        (c >= 0x3000 && c <= 0x303F) || // CJK 기호·문장부호
-        (c >= 0x3040 && c <= 0x30FF) || // 일본어 가나
-        (c >= 0x4E00 && c <= 0x9FFF) || // 한자
-        (c >= 0xFF00 && c <= 0xFFEF)    // 전각 문자
-      ) return 2;
-      return 1;
-    }
-    function g2TextUnits(str) {
-      let n = 0;
-      for (const ch of str) n += g2CharUnits(ch);
-      return n;
-    }
-    // 긴 줄을 화면 폭(칸)에 맞춰 여러 줄로 나눔 (공백 기준, 한 단어가 폭보다 길면 글자 단위로 자름)
-    function g2WrapLine(line, width = G2_LINE_UNITS) {
+    // 한 줄에 들어가는 대략적인 글자 수 (줄바꿈 추정용, 실기기 확인 후 조정 가능)
+    const G2_CHARS_PER_LINE = 40;
+    // 긴 줄을 화면 폭에 맞춰 여러 줄로 나눔 (공백 기준, 공백이 없으면 글자 단위로 자름)
+    function g2WrapLine(line, width) {
       const rows = [];
       let cur = "";
-      let curU = 0;
-      const pushCur = () => {
-        if (cur) rows.push(cur);
-        cur = "";
-        curU = 0;
-      };
       for (const word of line.split(" ")) {
-        if (!word) continue;
-        const wu = g2TextUnits(word);
-        if (wu > width) {
-          // 한 단어가 한 줄보다 길면 글자 단위로 자름
-          pushCur();
-          let chunk = "";
-          let cu = 0;
-          for (const ch of word) {
-            const u = g2CharUnits(ch);
-            if (cu + u > width) {
-              rows.push(chunk);
-              chunk = "";
-              cu = 0;
-            }
-            chunk += ch;
-            cu += u;
-          }
-          cur = chunk;
-          curU = cu;
-          continue;
+        let w = word;
+        while (w.length > width) {
+          if (cur) { rows.push(cur); cur = ""; }
+          rows.push(w.slice(0, width));
+          w = w.slice(width);
         }
-        const sep = cur ? 1 : 0;
-        if (curU + sep + wu > width) {
-          pushCur();
-          cur = word;
-          curU = wu;
+        const cand = cur ? cur + " " + w : w;
+        if (cand.length > width) {
+          if (cur) rows.push(cur);
+          cur = w;
         } else {
-          cur = cur ? cur + " " + word : word;
-          curU += sep + wu;
+          cur = cand;
         }
       }
-      pushCur();
+      if (cur) rows.push(cur);
       return rows;
     }
     function formatForEvenG2(rawText) {
@@ -4445,7 +4350,7 @@ ${transcript}`;
       if (!text) return "";
       const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
       const visual = [];
-      for (const l of lines) visual.push(...g2WrapLine(l, G2_LINE_UNITS));
+      for (const l of lines) visual.push(...g2WrapLine(l, G2_CHARS_PER_LINE));
       // 최신 G2_VISIBLE_LINES줄만 보냄 → 최신 문장이 항상 보임
       return visual.slice(-G2_VISIBLE_LINES).join("\n");
     }
@@ -4528,31 +4433,6 @@ ${transcript}`;
 
     // 안경에는 최근 확정 문장 2개 + 지금 말하는 문장을 함께 보냄 (폰 화면 흐름과 맞춤)
     let g2RecentLines = [];
-
-    // 안경 화면 30초 무입력 초기화: 새 음성이 없으면 이전 자막을 비우고 좌측 상단에 대기 문구만 표시
-    const G2_IDLE_CLEAR_MS = 30000;
-    // 안경 대기 문구 (시작, 빈 화면, 30초 초기화, 재개, AI 복귀 공통)
-    const G2_WAIT_TEXT = "통역 대기 중";
-    const G2_IDLE_TEXT = G2_WAIT_TEXT;
-    let g2IdleTimer = null;
-    let g2LastActiveText = "";
-    function g2ArmIdleTimer() {
-      clearTimeout(g2IdleTimer);
-      g2IdleTimer = null;
-      if (!isRunning || isPaused) return;
-      g2IdleTimer = setTimeout(g2OnIdleTimeout, G2_IDLE_CLEAR_MS);
-    }
-    function g2OnIdleTimeout() {
-      g2IdleTimer = null;
-      if (!isRunning || isPaused) return;
-      // 요약 모드, AI 예상 답변, PTT 영작 중에는 지우지 않고 타이머만 다시 시작
-      const busy = summaryMode || ptQaState.active || isReplyOverlayOpen || isReplyLoading;
-      if (busy) { g2ArmIdleTimer(); return; }
-      if (!evenBridge) return;
-      g2RecentLines = [];
-      pushTextToEvenG2(G2_IDLE_TEXT, true, true);
-    }
-
     function g2ShowReplyOnGlasses(items, loadingOnly = false) {
       // 이븐 mic(안경 모드)일 때만 안경에 예상 답변 표시
       if (!evenBridge || selectedMicSource !== "even") return;
@@ -4617,7 +4497,7 @@ ${transcript}`;
       }
     }
 
-    function makeG2ContainerPayload(content = G2_WAIT_TEXT) {
+    function makeG2ContainerPayload(content = "실시간 통역 대기 중") {
       const sdk = window.EvenSDK;
       const textPropData = {
         containerID: 1,
@@ -4626,7 +4506,7 @@ ${transcript}`;
         yPosition: 0,
         width: 576,
         height: 288,
-        content: content || G2_WAIT_TEXT,
+        content: content || "실시간 통역 대기 중",
         isEventCapture: 1
       };
 
@@ -4642,7 +4522,7 @@ ${transcript}`;
     // 시작 페이지(createStartUpPageContainer)는 앱 세션당 한 번만 생성 가능.
     // 두 번째 호출은 결과 1(invalid)로 거부되므로 한 번만 시도한다.
     let evenG2StartupAttempted = false;
-    async function initG2StartupScreen(bridge, initialText = G2_WAIT_TEXT) {
+    async function initG2StartupScreen(bridge, initialText = "실시간 통역 대기 중") {
       if (!bridge || evenG2StartupAttempted) return;
       evenG2StartupAttempted = true;
       try {
@@ -4714,7 +4594,7 @@ ${transcript}`;
       if (!sdk || typeof sdk.waitForEvenAppBridge !== "function") return null;
       try {
         evenBridge = await sdk.waitForEvenAppBridge();
-        await initG2StartupScreen(evenBridge, G2_WAIT_TEXT);
+        await initG2StartupScreen(evenBridge, "실시간 통역 대기 중");
         return evenBridge;
       } catch (e) {
         console.warn("EvenAppBridge 연결 실패:", e);
@@ -4735,7 +4615,7 @@ ${transcript}`;
       try {
         evenBridge = await sdk.waitForEvenAppBridge();
         // audioControl(Glasses)는 시작 페이지 생성이 성공한 뒤에만 동작 (SDK 요구사항)
-        await initG2StartupScreen(evenBridge, G2_WAIT_TEXT);
+        await initG2StartupScreen(evenBridge, "실시간 통역 대기 중");
         await evenBridge.audioControl(true, sdk.AudioInputSource.Glasses);
         evenAudioActive = true;
         if (!evenEventBound) evenBridge.onEvenHubEvent((ev) => {
@@ -4997,78 +4877,6 @@ ${transcript}`;
       forceReturnToTranslation();
     }
 
-    let pttThinkingUnsupported = false;
-
-    async function readGeminiSseText(res, onUpdate) {
-      if (!res.body || typeof res.body.getReader !== "function") {
-        const d = await res.json();
-        const t = d?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-        if (onUpdate) onUpdate(t);
-        return t;
-      }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buf = "";
-      let acc = "";
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buf += decoder.decode(value, { stream: true });
-        let idx;
-        while ((idx = buf.indexOf("\n")) >= 0) {
-          const line = buf.slice(0, idx).trim();
-          buf = buf.slice(idx + 1);
-          if (!line.startsWith("data:")) continue;
-          const payload = line.slice(5).trim();
-          if (!payload || payload === "[DONE]") continue;
-          try {
-            const ev = JSON.parse(payload);
-            const piece = ev?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-            if (piece) {
-              acc += piece;
-              if (onUpdate) onUpdate(acc);
-            }
-          } catch (e) {
-            // 불완전한 이벤트는 무시
-          }
-        }
-      }
-      return acc;
-    }
-
-    function buildPttPrompt(fallbackText) {
-      return `너는 스마트 안경 착용자를 위한 영어 회화 코치야.
-R1 링을 길게 누른 동안 사용자가 한국어로 말한 내용 전체를 영어로 만들어.
-
-규칙:
-1. en: 말한 내용 전체를 담은 영어 한 문장. 연결어(and, but, so, because)로 잇고 마침표는 한 번만.
-2. 내용을 빼지 말 것. 쉬운 구어체 단어만 사용(중학교 수준).
-3. ko_natural: en의 자연스러운 한국어 번역.
-4. similar: 같은 뜻의 다른 영어 문장 2개와 각각의 한국어 번역. 서로 다른 표현으로 만들 것.
-${isCorrectionEnabled() ? "5. 입력은 음성인식 결과라 오류가 있을 수 있음. 명백한 STT 오류(비슷한 발음, 띄어쓰기, 중복 단어)만 말하려던 문장으로 바로잡아 영작. 맞는 문장은 바꾸지 말 것. 의미를 바꾸거나 정보를 더하지 말 것." : ""}
-JSON만 출력:
-{"en":"...","ko_natural":"...","similar":[{"en":"...","ko_natural":"..."},{"en":"...","ko_natural":"..."}]}${fallbackText ? `\n사용자 입력 텍스트: "${fallbackText}"` : ""}`;
-    }
-
-    function showPttResultOnWeb(lines) {
-      let el = document.getElementById("pttResultPanel");
-      if (!el) {
-        el = document.createElement("div");
-        el.id = "pttResultPanel";
-        el.title = "눌러서 닫기";
-        el.style.cssText = "position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;max-width:min(92vw,560px);background:#111827;color:#f9fafb;border-radius:12px;padding:14px 16px;font-size:15px;line-height:1.7;box-shadow:0 8px 24px rgba(0,0,0,.35);white-space:pre-line;cursor:pointer;";
-        el.addEventListener("click", () => { el.style.display = "none"; });
-        document.body.appendChild(el);
-      }
-      el.textContent = lines.join("\n");
-      el.style.display = "block";
-    }
-
-    function hidePttResultOnWeb() {
-      const el = document.getElementById("pttResultPanel");
-      if (el) el.style.display = "none";
-    }
-
     async function askGeminiForKoreanToEnglish(audioChunks, fallbackText = "") {
       const apiKey = (activeKey || getFallbackKeyFromInput() || "").trim();
       if (!apiKey) {
@@ -5088,7 +4896,24 @@ JSON만 출력:
         }
       }
 
-      const promptText = buildPttPrompt(fallbackText);
+      const promptText = `너는 스마트 안경(Even G2) 착용자를 위한 실시간 영어 회화 코치야.
+사용자가 한국어로 말한 내용(음성 또는 텍스트)을 분석하여, 외국인에게 바로 말할 수 있는 쉬운 구어체 영어 표현 4개를 추천해줘.
+
+[작성 및 번역 원칙]
+1. 영어 난이도: 중학교 수준의 기초 초보자 맞춤. 어려운 단어나 학술 문법은 배제하고 쉬운 구어체 단어와 생활 패턴 위주로 작성.
+2. 4가지 다양한 표현: (1) 가장 쉽고 캐주얼한 표현, (2) 공손하고 부드러운 표현, (3) 간결한 핵심 표현, (4) 자연스러운 대체 표현.
+3. 한글 번역 원칙 (자연스러운 한국어): 각 영어 문장의 뜻을 한국 사람이 실제로 쓰는 자연스러운 한국어 문장으로 번역할 것. 직역투나 어순 그대로의 번역은 피하고, 짧고 부드럽게 쓸 것.
+   (예: "Where is the bathroom?" -> "화장실이 어디에 있어요?")
+4. 출력 형식: 반드시 순수 JSON으로만 응답할 것:
+{
+  "korean": "인식한 한국어 요약",
+  "suggestions": [
+    { "en": "쉬운 구어체 영어 문장 1", "ko_natural": "(자연스러운 한국어 1)" },
+    { "en": "쉬운 구어체 영어 문장 2", "ko_natural": "(자연스러운 한국어 2)" },
+    { "en": "쉬운 구어체 영어 문장 3", "ko_natural": "(자연스러운 한국어 3)" },
+    { "en": "쉬운 구어체 영어 문장 4", "ko_natural": "(자연스러운 한국어 4)" }
+  ]
+}${fallbackText ? `\n사용자 입력 텍스트: "${fallbackText}"` : ""}`;
 
       const parts = [{ text: promptText }];
       if (base64Wav) {
@@ -5100,73 +4925,32 @@ JSON만 출력:
         });
       }
 
-      const pttT0 = performance.now();
-      let pttShownCount = 0;
-      const pttEnRe = /"en"\s*:\s*"((?:[^"\\]|\\.)*)"/;
-      const pttKoRe = /"ko_natural"\s*:\s*"((?:[^"\\]|\\.)*)"/;
-      const pttDecode = (x) => { try { return JSON.parse(`"${x}"`); } catch (e) { return x; } };
-      const pttWrapKo = (t) => { const v = String(t || "").trim(); return v.startsWith("(") ? v : `(${v})`; };
-      // 스트리밍 중: 완성된 영어+한글 쌍이 늘어날 때마다 안경 화면 갱신 (메인 1 + 유사 2)
-      const onPartial = (acc) => {
-        if (!evenBridge) return;
-        const enMatches = [...acc.matchAll(new RegExp(pttEnRe.source, "g"))];
-        const items = [];
-        for (let i = 0; i < enMatches.length; i++) {
-          const m = enMatches[i];
-          const end = i + 1 < enMatches.length ? enMatches[i + 1].index : acc.length;
-          const k = acc.slice(m.index + m[0].length, end).match(pttKoRe);
-          if (!k) break;
-          items.push({ en: pttDecode(m[1]).trim(), ko: pttDecode(k[1]) });
-        }
-        if (items.length === 0 || items.length === pttShownCount) return;
-        pttShownCount = items.length;
-        const lines = ["[AI 영작 · 1번: 통역 복귀]", ...items.map((it, idx) => `${idx + 1}. ${it.en} ${pttWrapKo(it.ko)}`)];
-        pushTextToEvenG2(lines.join("\n"), true, true);
-      };
       try {
-        const pttUrl = (k) => `https://generativelanguage.googleapis.com/v1beta/models/${getReplyModelId()}:streamGenerateContent?alt=sse&key=${encodeURIComponent(k)}`;
-        const pttBody = (withThinkingOff) => JSON.stringify({
-          contents: [{ parts }],
-          generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: 400,
-            responseMimeType: "application/json",
-            ...(withThinkingOff ? { thinkingConfig: { thinkingBudget: 0 } } : {})
+        const res = await fetchWithKeyFailover(
+          (k) => `https://generativelanguage.googleapis.com/v1beta/models/${getReplyModelId()}:generateContent?key=${encodeURIComponent(k)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts }],
+              generationConfig: {
+                temperature: 0.7,
+                maxOutputTokens: 520,
+                responseMimeType: "application/json"
+              }
+            })
           }
-        });
-        const pttHeaders = { "Content-Type": "application/json" };
-        // 사고 설정을 모델이 거부(400)하면 키가 잘못 차단되지 않도록 차단 상태를 되돌리고 설정 없이 재시도
-        const pttKeyCooldownSnapshot = new Map(keyCooldownMap);
-        let res = await fetchWithKeyFailover(pttUrl, { method: "POST", headers: pttHeaders, body: pttBody(!pttThinkingUnsupported) });
-        if (res.status === 400 && !pttThinkingUnsupported) {
-          keyCooldownMap.clear();
-          pttKeyCooldownSnapshot.forEach((v, k) => keyCooldownMap.set(k, v));
-          pttThinkingUnsupported = true;
-          res = await fetchWithKeyFailover(pttUrl, { method: "POST", headers: pttHeaders, body: pttBody(false) });
-        }
+        );
 
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}`);
         }
 
-        const rawText = await readGeminiSseText(res, onPartial);
+        const data = await res.json();
+        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
         const cleaned = rawText.replace(/^```(?:json)?\s*/i, "").replace(/```$/i, "").trim();
         const parsed = JSON.parse(cleaned);
-        console.log(`[PTT 응답시간] ${Math.round(performance.now() - pttT0)}ms`);
-        // 메인 한 문장(en) + 유사 문장(similar) 2개 = 총 3문장. 없으면 예전 pairs/suggestions 형식으로 대체
-        let list = [];
-        if (parsed && typeof parsed.en === "string" && parsed.en.trim()) {
-          const mainItem = { en: parsed.en.trim(), ko: parsed.korean || "", ko_natural: parsed.ko_natural || "" };
-          const similarItems = (Array.isArray(parsed.similar) ? parsed.similar : [])
-            .filter((x) => x && typeof x.en === "string" && x.en.trim())
-            .slice(0, 2)
-            .map((x) => ({ en: x.en.trim(), ko: "", ko_natural: x.ko_natural || "" }));
-          list = [mainItem, ...similarItems];
-        } else if (Array.isArray(parsed?.pairs)) {
-          list = parsed.pairs.filter((x) => x && x.en);
-        } else if (Array.isArray(parsed?.suggestions)) {
-          list = parsed.suggestions;
-        }
+        const list = Array.isArray(parsed?.suggestions) ? parsed.suggestions : [];
 
         if (!list || list.length === 0) {
           throw new Error("추천 표현을 파싱하지 못했습니다.");
@@ -5175,9 +4959,14 @@ JSON만 출력:
         ptQaState.status = "answered";
         ptQaState.korean = parsed.korean || fallbackText || "한국어 음성";
 
-        // 안경/웹 공통: 머리글 + "영어 문장 (한글 번역)" 한 줄씩 (메인 1 + 유사 2)
-        list = list.slice(0, 3);
-        const lines = ["[AI 영작 · 1번: 통역 복귀]", ...list.map((it, idx) => `${idx + 1}. ${it.en} ${pttWrapKo(it.ko_natural || it.ko)}`)];
+        // 안경 화면 포맷팅: 최상단 헤더 + 4개 영어 표현 & 직독직해
+        const lines = ["[AI 추천 표현 · 1번: 통역 복귀]"];
+        list.slice(0, 4).forEach((item, idx) => {
+          lines.push(`${idx + 1}. ${item.en}`);
+          const koRaw = String(item.ko_natural || item.ko_direct || "").trim();
+          const ko = koRaw.startsWith("(") ? koRaw : `(${koRaw})`;
+          lines.push(`   ${ko}`);
+        });
 
         const glassesText = lines.join("\n");
         ptQaState.answerText = glassesText;
@@ -5185,8 +4974,7 @@ JSON만 출력:
         if (evenBridge) {
           pushTextToEvenG2(glassesText, true, true);
         }
-        showPttResultOnWeb(lines);
-        showToast("영어 표현 3문장이 안경과 웹에 표시되었습니다. (R1 1번 터치 시 복귀)", "info");
+        showToast("영어 표현 4개가 안경에 표시되었습니다. (R1 1번 터치 시 복귀)", "info");
       } catch (err) {
         console.error("[PTT Gemini Error]", err);
         ptQaState.status = "answered";
@@ -5196,24 +4984,12 @@ JSON만 출력:
       }
     }
 
-    const PTT_VOICE_THRESH = 0.012; // v0.1.83: 이 크기 이상이면 "소리 있음"
-
-
-
-
-
-    // ===== v0.1.83: 누르는 동안 백그라운드 미리 영작 → 떼는 순간 즉시 표시 =====
-
-
-
-
     function handlePtLongPressStart() {
       if (isR1Holding) return;
       isR1Holding = true;
       ptAudioChunks = [];
       ptSpeechPeak = 0;
       ptQaState = { active: true, status: "listening", korean: "", answerText: "" };
-      hidePttResultOnWeb();
 
       // 통역이 실행 중이었다면 사용자 한국어 발화 충돌 방지를 위해 잠시 일시정지
       if (isRunning && !isPaused) {
@@ -5237,9 +5013,8 @@ JSON만 출력:
 
       console.log("[R1 PTT] Long press released - chunks:", ptAudioChunks.length);
       ptQaState.status = "thinking";
-      if (evenG2ThrottleTimer) { clearTimeout(evenG2ThrottleTimer); evenG2ThrottleTimer = null; }
       if (evenBridge) {
-        pushTextToEvenG2("[AI 번역 중..]", true, true);
+        pushTextToEvenG2("[AI 번역 중..]\n한국어를 분석하여 영어 표현을 생성하고 있습니다...", true, true);
       }
 
       // 수집된 오디오 또는 음성 피크 검사 후 Gemini 호출
@@ -5248,8 +5023,8 @@ JSON만 출력:
       const hasAudio = chunks.length > 0 && ptSpeechPeak >= 0.005;
       if (hasAudio) {
         askGeminiForKoreanToEnglish(chunks, "");
-        // 음성이 너무 작거나 없었을 때 안내
       } else {
+        // 음성이 너무 작거나 없었을 때 안내
         ptQaState.status = "answered";
         const noVoiceMsg = "[소리가 작아요]\nR1을 꾹 누른 채 크게 말씀해 주세요.\n(1번 터치: 통역 복귀)";
         if (evenBridge) pushTextToEvenG2(noVoiceMsg, true, true);
@@ -5351,9 +5126,6 @@ JSON만 출력:
       } else if (kind === "single") {
         clearTimeout(r1GlassTimer);
         r1GlassTimer = null;
-        if (ptQaState.active && ptQaState.status === "listening") {
-          return;
-        }
         r1SafeCall(handleR1SingleTap, "single");
       }
     }
@@ -5609,17 +5381,6 @@ JSON만 출력:
       isPaused = true;
       const evenFreeze = selectedMicSource === "even";
 
-      // 일시정지 중에는 30초 초기화 타이머를 완전히 끔
-      clearTimeout(g2IdleTimer);
-      g2IdleTimer = null;
-
-      // 일시정지 때 연결을 닫고 다음 키를 골라 둠 (재개 시 openWebSocketSessions가 새 키로 연결)
-      closeWebSocketsOnly();
-      const prevKey = activeKey;
-      const nextKey = getNextApiKey("websocket", prevKey ? [prevKey] : []);
-      if (nextKey) activeKey = nextKey;
-      updateApiKeyHeaderLabel();
-
       // 이븐 mic: 현재 번역 화면을 그대로 멈추기 위해 문장을 확정하지 않음 (PC 모드는 기존 동작 유지)
       if (!evenFreeze && (currentTranslated.trim() || stableBuffer.trim())) {
         commitCurrentLine(true);
@@ -5652,17 +5413,15 @@ JSON만 출력:
       if (!isRunning || !isPaused) return;
       closeReplyOverlay();
       isPaused = false;
-      updateApiKeyHeaderLabel();
-      g2ArmIdleTimer();
       reconnectAttempts = 0;
       lastSpeechDetectTs = 0;
       lastVoiceTs = 0;
       preRoll = [];
 
       updateMainButton(true, false);
-      pushTextToEvenG2(G2_WAIT_TEXT, true);
+      pushTextToEvenG2("듣는 중...", true);
 
-      const isDualBidi = (activeEngineMode === "live-translate" && isBidiActive());
+      const isDualBidi = (activeEngineMode === "live-translate" && isBidiPairMode(activeTargetLang));
       const primaryOpen = isWsReady && ws && ws.readyState === WebSocket.OPEN;
       const secondaryOpen = !isDualBidi || (isWsSecondaryReady && wsSecondary && wsSecondary.readyState === WebSocket.OPEN);
 
@@ -5731,7 +5490,7 @@ JSON만 출력:
 
       resetAudioMeter();
       updateMainButton(false, false);
-      setConnectionStatus(keepHudMsg ? "연결이 종료되었습니다" : "통역 대기 중", keepHudMsg ? "error" : "idle");
+      setConnectionStatus(keepHudMsg ? "연결이 종료되었습니다" : "대기 중", keepHudMsg ? "error" : "idle");
 
       if (!keepHudMsg && hudLines.length === 0) {
         setHudTextImmediate("우측 설정에서 마이크 입력 선택 후 대화시작을 누르세요");
@@ -5790,7 +5549,7 @@ JSON만 출력:
       const step = () => {
         if (!isDemoRunning) return;
         const item = DEMO_SCRIPTS[sIdx];
-        const isBidi = isBidiActive();
+        const isBidi = isCurrentBidi();
         const dst = $("dstLangSelect") ? $("dstLangSelect").value : "en";
         const targetText = (dst === "ko" || (isBidi && sIdx % 2 === 1)) ? item.ko : item.en;
         const otherText = targetText === item.ko ? item.en : item.ko;
@@ -5822,7 +5581,7 @@ JSON만 출력:
       $("btnDemo").textContent = "HUD 데모 테스트";
       resetAudioMeter();
       if (!isRunning) {
-        setConnectionStatus("통역 대기 중", "idle");
+        setConnectionStatus("대기 중", "idle");
         renderHudActive();
       }
     }
@@ -6014,7 +5773,7 @@ JSON만 출력:
       const srcName = src === "auto" ? "AUTO" : (LANG_NAMES[src] || src.toUpperCase());
       const dstName = LANG_NAMES[dst] || dst.toUpperCase();
       let badgeText = `${micTag} · ${srcName} ➔ ${dstName}`;
-      if (isBidiActive()) badgeText = `${micTag} · KO ↔ ${getBidiPartner().toUpperCase()}`;
+      if (isCurrentBidi()) badgeText = `${micTag} · KO ↔ EN`;
       $("hudLangBadge").textContent = badgeText;
 
       const eng = $("engineSelect").value;
@@ -6081,7 +5840,6 @@ JSON만 출력:
       return cleanKey.slice(0, prefixLen) + "••••" + cleanKey.slice(-suffixLen);
     }
 
-    let apiKeyListRevealed = false;
     function renderApiKeyChips() {
       updateApiKeyHeaderLabel();
       const container = $("apiKeyChips");
@@ -6118,7 +5876,7 @@ JSON만 출력:
 
         const keyText = document.createElement("span");
         keyText.className = "font-mono text-slate-300 truncate text-[11px]";
-        keyText.textContent = apiKeyListRevealed ? k : maskApiKey(k);
+        keyText.textContent = maskApiKey(k);
         keyText.title = "등록된 Gemini API 키 (마스킹됨)";
 
         leftWrap.appendChild(numBadge);
@@ -6153,12 +5911,6 @@ JSON만 출력:
       });
       return result;
     }
-
-    $("btnRevealKeyList").onclick = () => {
-      apiKeyListRevealed = !apiKeyListRevealed;
-      $("btnRevealKeyList").textContent = apiKeyListRevealed ? "숨김" : "보기";
-      renderApiKeyChips();
-    };
 
     function getFallbackKeyFromInput() {
       const el = $("apiKeyInput");
@@ -6330,10 +6082,10 @@ JSON만 출력:
       // Legacy selector removed in favor of srcLangSelect / dstLangSelect
 
       // 기본 언어: AUTO -> 한국어 강제 보장 (구버전 캐시 초기화)
-      const savedSrc = store.get("g2_src_lang_v4", "en");
+      const savedSrc = store.get("g2_src_lang_v4", "auto");
       if ($("srcLangSelect")) {
         const validSrcs = Array.from($("srcLangSelect").options).map((o) => o.value);
-        $("srcLangSelect").value = validSrcs.includes(savedSrc) ? savedSrc : "en";
+        $("srcLangSelect").value = validSrcs.includes(savedSrc) ? savedSrc : "auto";
       }
 
       const savedDst = store.get("g2_dst_lang_v4", "ko");
@@ -6383,7 +6135,6 @@ JSON만 출력:
       $("prevLinesVal").textContent = savedPrev + "줄";
 
       $("dualSubToggle").checked = showDualSub;
-      if ($("bidiToggle")) $("bidiToggle").checked = bidiEnabled;
       if ($("cursorToggle")) $("cursorToggle").checked = store.get("g2_cursor", "true") === "true";
       $("smoothToggle").checked = smoothReveal;
       if ($("autoSummaryToggle")) {
@@ -6775,19 +6526,6 @@ JSON만 출력:
       store.set("g2_dual_sub", showDualSub);
       applySubLayoutUI(false);
     };
-
-    if ($("bidiToggle")) {
-      $("bidiToggle").onchange = () => {
-        bidiEnabled = $("bidiToggle").checked;
-        store.set("g2_bidi_enabled", bidiEnabled ? "true" : "false");
-        applySubLayoutUI(false);
-        if (typeof syncHudLabels === "function") syncHudLabels();
-        if (isRunning) {
-          activeTargetLang = resolveActiveTargetLang();
-          hotReloadSessions(`양방향 통역을 [${bidiEnabled ? "ON" : "OFF"}](으)로 전환했습니다.`);
-        }
-      };
-    }
 
     $("brightnessRange").oninput = () => {
       const v = $("brightnessRange").value;
