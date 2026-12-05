@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.118</title>
+  <title>Even G2 Live Translate HUD v0.1.119</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.118</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.119</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1525,6 +1525,7 @@ ${contextText}`;
         if (isPaused) {
           resumeCapture();
         } else {
+          pickPinnedKeyOnPause();
           pauseCapture();
         }
         return;
@@ -2621,7 +2622,7 @@ ${contextText}`;
       }
 
       // G2 안경 렌즈 디스플레이 동기화 (BLE 쓰로틀링 전송)
-      // v0.1.118: 안경에는 번역문(위) + 원문(아래, 괄호) 표시. 순서 반전 설정 반영.
+      // v0.1.119: 안경에는 번역문(위) + 원문(아래, 괄호) 표시. 순서 반전 설정 반영.
       const g2Active = g2BlockFromPair(currentTranslated, currentOriginal);
       if (!isReplyOverlayOpen && (g2Active || g2RecentLines.length)) pushTextToEvenG2(g2ComposeGlasses(g2Active), false);
 
@@ -4183,7 +4184,7 @@ ${transcript}`;
       const pad = (n) => String(n).padStart(2, "0");
       return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
     }
-    // v0.1.118: 헤더 = 상태 | 번역 언어 | 경과 시간 | 마이크 막대(5칸)
+    // v0.1.119: 헤더 = 상태 | 번역 언어 | 경과 시간 | 마이크 막대(5칸)
     // 예: LIVE | EN | 05:12 |||..   /   PAUSED | EN | 05:12 .....
     function g2HeaderLine() {
       const live = isRunning && isPaused ? "PAUSED" : (($("hudLiveLabel") ? $("hudLiveLabel").textContent : "").trim() || "STANDBY");
@@ -4236,7 +4237,7 @@ ${transcript}`;
       const header = g2HeaderLine();
       const text = String(rawText || "").replace(/\r\n/g, "\n").trim();
       if (!text) return header;
-      // v0.1.118: 자막은 최신 5줄만 표시 (헤더 1줄 + 자막 5줄) (안경 하단 스크롤에 최신 문장이 가려지지 않도록)
+      // v0.1.119: 자막은 최신 5줄만 표시 (헤더 1줄 + 자막 5줄) (안경 하단 스크롤에 최신 문장이 가려지지 않도록)
       // 줄 폭은 글자 종류별 폭 기준(한글 1, 영문 0.5, 공백 0.3)으로 계산해 한글/영문 모두 오른쪽 끝까지 씀
       const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
       const visual = [];
@@ -4341,11 +4342,11 @@ ${transcript}`;
     }
 
     // 안경용 한 덩어리 텍스트: PC 화면과 같은 규칙(resolveDisplayPair)으로 원문/번역을 함께 구성
-    // v0.1.118: 1번 자막(위) = 번역문, 2번 자막(아래) = 원문 (괄호). 순서 반전 시 위/아래를 맞바꿈.
+    // v0.1.119: 1번 자막(위) = 번역문, 2번 자막(아래) = 원문 (괄호). 순서 반전 시 위/아래를 맞바꿈.
     function g2BlockFromPair(translated, original) {
       const t = (translated || "").trim();
       const o = (original || "").trim();
-      // v0.1.118: 보조 자막 OFF면 안경에는 번역문만 표시 (원문 괄호 없음)
+      // v0.1.119: 보조 자막 OFF면 안경에는 번역문만 표시 (원문 괄호 없음)
       if (!showDualSub) return t || o;
       const pri = isOrderSwapped ? o : t;
       const sec = isOrderSwapped ? t : o;
@@ -5317,7 +5318,7 @@ ${transcript}`;
       if (!evenFreeze) {
         setConnectionStatus(`일시정지 중 (${getMicSourceLabel()} 유지)`, "paused");
       }
-      // v0.1.118: 일시정지 표시는 상단 헤더의 LIVE 자리에 PAUSED로 표기 (하단 [일시정지됨] 줄 제거)
+      // v0.1.119: 일시정지 표시는 상단 헤더의 LIVE 자리에 PAUSED로 표기 (하단 [일시정지됨] 줄 제거)
       pushTextToEvenG2(g2ComposeGlasses(""), true);
       renderHudActive();
       if (!silent) {
@@ -5990,6 +5991,21 @@ ${transcript}`;
     }
 
     let lastPickedApiKey = "";
+    // v0.1.119: 잠시멈춤 때 지정되는 "다음 사용 키" (다음 API 요청 1회에만 사용)
+    let pinnedApiKey = null;
+    // 잠시멈춤 시 직전 키와 다른 키를 랜덤으로 골라 다음 요청용으로 지정
+    function pickPinnedKeyOnPause() {
+      const keys = getApiKeys();
+      if (keys.length < 2) {
+        pinnedApiKey = null;
+        return;
+      }
+      let candidates = keys.filter((k) => k !== lastPickedApiKey && !isKeyInCooldown(k));
+      if (candidates.length === 0) candidates = keys.filter((k) => k !== lastPickedApiKey);
+      if (candidates.length === 0) candidates = keys;
+      pinnedApiKey = candidates[Math.floor(Math.random() * candidates.length)];
+      console.log("[API Key] 잠시멈춤 키 교체 지정:", pinnedApiKey ? pinnedApiKey.slice(0, 6) + "..." : "none");
+    }
 
     function getNextApiKey(purpose = "general", excludeKeys = []) {
       const keys = getApiKeys();
@@ -6001,6 +6017,15 @@ ${transcript}`;
         lastPickedApiKey = keys[0];
         return keys[0];
       }
+
+      // v0.1.119: 잠시멈춤에서 지정된 키가 있으면 이번 요청 1회에 우선 사용
+      if (pinnedApiKey && keys.includes(pinnedApiKey) && !excludeKeys.includes(pinnedApiKey) && !isKeyInCooldown(pinnedApiKey)) {
+        const usePinned = pinnedApiKey;
+        pinnedApiKey = null;
+        lastPickedApiKey = usePinned;
+        return usePinned;
+      }
+      pinnedApiKey = null;
 
       // 쿨다운 제외 가용 키 풀 구성
       const validKeys = keys.filter((k) => !isKeyInCooldown(k));
