@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.163</title>
+  <title>Even G2 Live Translate HUD v0.1.164</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.163</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.164</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1475,7 +1475,23 @@
       return REPLY_MODEL_IDS.includes(v) ? v : REPLY_MODEL_DEFAULT;
     }
 
+    // v0.1.164 (2/3): AI 응답 형식 오류(JSON 깨짐)일 때만 한 번 더 요청. 네트워크/HTTP/중단 오류는 바로 전달
     async function fetchReplySuggestions(paragraphText, lastSentences, excludeList, apiKey, signal, varietyMode = false) {
+      let lastErr = null;
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          return await fetchReplySuggestionsOnce(paragraphText, lastSentences, excludeList, apiKey, signal, varietyMode);
+        } catch (err) {
+          lastErr = err;
+          const isFormatErr = err && /AI 응답 형식/.test(String(err.message || ""));
+          if (!isFormatErr || attempt >= 2 || (signal && signal.aborted)) throw err;
+          console.warn("AI 예상 답변 형식 오류, 한 번 더 요청합니다.", err.message);
+        }
+      }
+      throw lastErr;
+    }
+
+    async function fetchReplySuggestionsOnce(paragraphText, lastSentences, excludeList, apiKey, signal, varietyMode = false) {
       const avoidBlock = (excludeList && excludeList.length > 0)
         ? `\nDo NOT repeat any of these earlier replies. Make 3 completely new replies:\n${excludeList.map((s) => `- ${s}`).join("\n")}\n`
         : "";
@@ -1548,7 +1564,7 @@ Rules:
       updateStatsUI();
 
       const cleaned = rawText.replace(/^```(?:json)?\s*/i, "").replace(/```$/i, "").trim();
-      const parsed = JSON.parse(cleaned);
+      const parsed = parseAiJson(rawText);
       const rawType = String(parsed?.type || "").toUpperCase();
       const type = ["GREETING", "QUESTION", "LISTEN"].includes(rawType) ? rawType : "QUESTION";
       const options = (Array.isArray(parsed?.options) ? parsed.options : [])
@@ -1559,6 +1575,22 @@ Rules:
       // v0.1.152 (2/3): AI가 고른 대상 문장
       const target = String(parsed?.target || "").trim();
       return { type, options, target };
+    }
+
+    // v0.1.164 (1/3): AI 응답 JSON 안전 읽기 (코드펜스 제거, {...}만 추출, 따옴표 누락 복구)
+    function parseAiJson(rawText) {
+      let t = String(rawText || "").trim()
+        .replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
+      const a = t.indexOf("{"), b = t.lastIndexOf("}");
+      if (a >= 0 && b > a) t = t.slice(a, b + 1);
+      try { return JSON.parse(t); } catch (e) {}
+      // 복구 1: "ko": 왜 그랬대요?"  →  "ko": "왜 그랬대요?"  (앞 따옴표 누락)
+      let fixed = t.replace(/("(?:en|ko|type|target)"\s*:\s*)(?!["\[{\d-]|true\b|false\b|null\b)([^\n]+?)\s*(?=[,}\]\n])/g,
+        (m, k, v) => k + '"' + v.replace(/^"+|"+$/g, "").replace(/"/g, "'").trim() + '"');
+      // 복구 2: 마지막 항목 뒤 쉼표 제거
+      fixed = fixed.replace(/,\s*([}\]])/g, "$1");
+      try { return JSON.parse(fixed); } catch (e) {}
+      throw new Error("AI 응답 형식이 올바르지 않습니다");
     }
 
     function forceReturnToTranslation() {
@@ -5245,7 +5277,7 @@ ${transcript}`;
         const data = await res.json();
         const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
         const cleaned = rawText.replace(/^```(?:json)?\s*/i, "").replace(/```$/i, "").trim();
-        const parsed = JSON.parse(cleaned);
+        const parsed = parseAiJson(rawText);
         // v0.1.144: 한국어가 아니면 결과를 비움 (영어 소리는 영작하지 않음)
         if (parsed && parsed.is_korean === false) {
           // 안내 화면 없이 바로 실시간 통역 화면으로 복귀
