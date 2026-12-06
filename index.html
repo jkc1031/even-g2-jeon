@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.158</title>
+  <title>Even G2 Live Translate HUD v0.1.159</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.158</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.159</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1095,7 +1095,7 @@
     let evenMicChoice = store.get("g2_even_mic_choice_v2", null) || (evenMicInput === "even" ? "even" : evenMicInput + "|");
     function isGlassesMicActive() { return selectedMicSource === "even" && evenMicInput === "even"; }
     function micInputLabel(kind = evenMicInput) {
-      return { even: "even mic", phone: "phone mic", usb: "usb mic", bt: "bluetooth mic" }[kind] || "even mic";
+      return { even: "even mic", sdk: "phone mic", phone: "phone mic", usb: "usb mic", bt: "bluetooth mic" }[kind] || "even mic";
     }
     let histActiveSource = selectedMicSource === "even" ? "even" : "pc";
 
@@ -1599,7 +1599,7 @@ Rules:
       if (evenBridge) {
         Promise.resolve(pushTextToEvenG2(returnHudText, true, true)).catch((e) => console.warn("안경 복귀 전송 실패:", e));
         if (isGlassesMicActive() && !evenAudioActive && window.EvenSDK) {
-          evenBridge.audioControl(true, window.EvenSDK.AudioInputSource.Glasses)
+          evenBridge.audioControl(true, evenAudioSrcEnum())
             .then(() => { evenAudioActive = true; })
             .catch((e) => console.warn("audioControl 재활성화 실패:", e));
         }
@@ -4835,7 +4835,19 @@ ${transcript}`;
       }
     }
 
-    async function startEvenCapture() {
+    // v0.1.159: 이븐 SDK 오디오 소스 (glasses = 안경 mic, phone = 스마트폰 mic)
+    let evenAudioSourceKind = "glasses";
+    function evenAudioSrcEnum() {
+      const E = (window.EvenSDK && window.EvenSDK.AudioInputSource) || {};
+      if (evenAudioSourceKind === "phone") {
+        if (E.Phone === undefined) throw new Error("이 이븐 앱 버전은 스마트폰 mic을 지원하지 않습니다");
+        return E.Phone;
+      }
+      return E.Glasses;
+    }
+
+    async function startEvenCapture(kind = "glasses") {
+      evenAudioSourceKind = kind;
       const sdk = window.EvenSDK;
       if (!sdk || typeof sdk.waitForEvenAppBridge !== "function") {
         showToast("이븐 SDK를 불러오지 못했습니다. 인터넷 연결 또는 개발 서버 주소를 확인하세요.", "error");
@@ -4851,7 +4863,7 @@ ${transcript}`;
         // audioControl(Glasses)는 시작 페이지 생성이 성공한 뒤에만 동작 (SDK 요구사항)
         await initG2StartupScreen(evenBridge, "실시간 통역 대기 중");
         g2BindBattery();
-        await evenBridge.audioControl(true, sdk.AudioInputSource.Glasses);
+        await evenBridge.audioControl(true, evenAudioSrcEnum());
         evenAudioActive = true;
         if (!evenEventBound) evenBridge.onEvenHubEvent((ev) => {
           // R1 링 터치(싱글/더블) → 잠시멈춤·이어하기 / AI 예상 답변
@@ -4865,6 +4877,10 @@ ${transcript}`;
           }
           const pcm = ev && ev.audioEvent && ev.audioEvent.audioPcm;
           if (!pcm) return;
+          // v0.1.159: 선택한 소스(안경/스마트폰)와 다른 오디오는 무시
+          const evSrc = ev.audioEvent.source;
+          let wantSrc; try { wantSrc = evenAudioSrcEnum(); } catch (e) { wantSrc = undefined; }
+          if (evSrc !== undefined && evSrc !== null && wantSrc !== undefined && evSrc !== wantSrc && String(evSrc) !== String(wantSrc)) return;
           liveMicLevel = Math.max(measurePcmLevel(pcm), liveMicLevel * 0.8);
           // PTT 마이크 입력 중인 경우 실시간 번역 스트림 대신 PTT 버퍼로 수집 및 레벨 측정
           if (ptQaState.active && ptQaState.status === "listening") {
@@ -5503,6 +5519,11 @@ ${transcript}`;
         await startEvenCapture();
         return;
       }
+      // v0.1.159: 이븐 앱 스마트폰 mic은 이븐 SDK(Phone 소스)로 시작 (웹 getUserMedia 우회)
+      if (selectedMicSource === "even" && evenMicInput === "sdk") {
+        await startEvenCapture("phone");
+        return;
+      }
 
       // 다른 마이크 선택 시에도 Even SDK가 감지되면 안경 디스플레이 연결 시도
       if (window.EvenSDK && !evenBridge) {
@@ -5699,7 +5720,7 @@ ${transcript}`;
       isPaused = false;
       // v0.1.144: 이어하기 시 이븐 안경 마이크 다시 켜기 (이미 켜져 있으면 생략)
       if (isGlassesMicActive() && evenBridge && !evenAudioActive && window.EvenSDK) {
-        evenBridge.audioControl(true, window.EvenSDK.AudioInputSource.Glasses)
+        evenBridge.audioControl(true, evenAudioSrcEnum())
           .then(() => { evenAudioActive = true; })
           .catch((e) => console.warn("audioControl 재활성화 실패:", e));
       }
@@ -6010,9 +6031,12 @@ ${transcript}`;
       // v0.1.158: API가 준 실제 기기 이름으로 목록 생성 (이븐 mic은 항상 첫 항목)
       // "default" 가상 항목은 실제 기기와 중복이라 제외 (기기가 1개뿐이면 유지)
       const real = inputs.filter((d) => d.deviceId !== "default" || inputs.length === 1);
+      // v0.1.159: 이븐 앱(SDK) 안에서는 이븐 SDK 스마트폰 mic 항목만 표시 (웹 getUserMedia는 웹뷰에서 막힘)
+      const inEven = !!window.EvenSDK;
       const opts = [["even", "이븐 mic (기본)"]];
+      if (inEven) opts.push(["sdk|", "스마트폰 mic (이븐)"]);
       let blankAdded = false;
-      real.forEach((d) => {
+      (inEven ? [] : real).forEach((d) => {
         const kind = isUsbMicDevice(d) ? "usb" : (isBtMicDevice(d) ? "bt" : "phone");
         if (!d.deviceId) {
           // 권한 전에는 기기 ID와 이름이 비어 옴 -> 한 번만 표시
@@ -6025,6 +6049,8 @@ ${transcript}`;
       });
       // 저장된 선택이 목록에 없을 때: 종류만 저장된 값은 같은 종류 첫 기기로 옮기고, 없으면 이븐 mic으로 복귀
       let cur = evenMicChoice || "even";
+      // 예전 저장값(폰/USB/블루투스)은 이븐 앱에서 스마트폰 mic(SDK)으로 옮김
+      if (inEven && /^(phone|usb|bt)\|/.test(cur)) cur = "sdk|";
       if (!opts.some(([v]) => v === cur)) {
         const kind = cur.split("|")[0];
         const sameKind = cur.endsWith("|") ? opts.find(([v]) => v.startsWith(kind + "|") && v !== "even") : null;
