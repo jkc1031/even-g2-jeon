@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.152</title>
+  <title>Even G2 Live Translate HUD v0.1.153</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.152</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.153</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -488,6 +488,11 @@
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400" id="dotMicEven"></span>
                 <span>이븐 mic</span>
               </button>
+            </div>
+            <!-- v0.1.153 (1/3): PC 외부 mic 선택 시 연결된 마이크 목록 (폰 내장 / USB / 블루투스) -->
+            <div id="micDeviceRow" class="hidden mt-1.5 flex items-center gap-2 px-0.5">
+              <span class="text-[10px] text-slate-400 shrink-0">사용할 마이크</span>
+              <select id="micDeviceSelect" class="flex-1 min-w-0 text-[11px] bg-[#0e1118] border border-slate-700 rounded-lg px-2 py-1 text-slate-200"></select>
             </div>
           </div>
 
@@ -1079,6 +1084,8 @@
     if (isMobileOrG2 && selectedMicSource === "pc") {
       selectedMicSource = "even";
     }
+    // v0.1.153 (1/3): 외장/블루투스 마이크 선택 기기 ID (PC 외부 mic에서만 사용)
+    let selectedMicDeviceId = store.get("g2_mic_device_v1", "") || "";
     let histActiveSource = selectedMicSource === "even" ? "even" : "pc";
 
     function getMicSourceLabel(src = selectedMicSource) {
@@ -5493,13 +5500,17 @@ ${transcript}`;
       if (selectedMicSource === "mic") {
         setConnectionStatus("마이크 권한 요청 중...", "connecting");
         try {
-          mediaStream = await navigator.mediaDevices.getUserMedia({
-            audio: {
-              echoCancellation: true,
-              noiseSuppression: true,
-              autoGainControl: true
-            }
-          });
+          // v0.1.153 (2/3): 선택한 기기로 시작. 기기가 없거나 막히면 기본 마이크로 한 번 더 시도
+          const baseAudio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+          try {
+            mediaStream = await navigator.mediaDevices.getUserMedia({
+              audio: selectedMicDeviceId ? { ...baseAudio, deviceId: { exact: selectedMicDeviceId } } : baseAudio
+            });
+          } catch (errDevice) {
+            if (!selectedMicDeviceId) throw errDevice;
+            mediaStream = await navigator.mediaDevices.getUserMedia({ audio: baseAudio });
+            showToast("선택한 마이크를 찾지 못해 기본 마이크로 시작합니다.", "warn");
+          }
         } catch (err) {
           setConnectionStatus("마이크 접근 거부됨", "idle");
           showToast("마이크 사용 권한이 거부되었거나 장치를 찾을 수 없습니다: " + err.message, "error");
@@ -5957,6 +5968,43 @@ ${transcript}`;
       }
     }
 
+    // v0.1.153 (1/3): 연결된 마이크 목록 읽기 (폰 내장 / USB 외장 / 블루투스)
+    // 기기 이름은 마이크 권한을 허용한 뒤에 보입니다. 권한 전에는 "마이크 N"으로 표시.
+    async function refreshMicDeviceList() {
+      const row = $("micDeviceRow");
+      const sel = $("micDeviceSelect");
+      if (!row || !sel) return;
+      row.classList.toggle("hidden", selectedMicSource !== "mic");
+      if (selectedMicSource !== "mic") return;
+      let devices = [];
+      try {
+        const all = await navigator.mediaDevices.enumerateDevices();
+        devices = all.filter((d) => d.kind === "audioinput");
+      } catch (e) {
+        devices = [];
+      }
+      const prev = selectedMicDeviceId;
+      sel.innerHTML = "";
+      const defOpt = document.createElement("option");
+      defOpt.value = "";
+      defOpt.textContent = "기본 마이크 (폰 내장 / 시스템 기본)";
+      sel.appendChild(defOpt);
+      devices.forEach((d, i) => {
+        if (!d.deviceId || d.deviceId === "default" || d.deviceId === "communications") return;
+        const o = document.createElement("option");
+        o.value = d.deviceId;
+        o.textContent = d.label || `마이크 ${i + 1}`;
+        sel.appendChild(o);
+      });
+      const exists = Array.from(sel.options).some((o) => o.value === prev);
+      sel.value = exists ? prev : "";
+      if (prev && !exists) {
+        // 저장된 기기가 지금 연결되어 있지 않으면 기본 마이크로 되돌림
+        selectedMicDeviceId = "";
+        store.set("g2_mic_device_v1", "");
+      }
+    }
+
     function updateMicSourceUI() {
       const btnUser = $("btnMicUser");
       const btnPc = $("btnMicPc");
@@ -5985,6 +6033,7 @@ ${transcript}`;
 
       syncHudLabels();
       syncHistoryMicView();
+      refreshMicDeviceList(); // v0.1.153 (1/3)
     }
 
     // 이븐 소리 자동제어 토글: 기본 OFF
@@ -6642,6 +6691,13 @@ ${transcript}`;
 
     // 설정 탭 & 전사 기록 탭 마이크 소스 전환 버튼 동기화
     if ($("btnMicUser")) $("btnMicUser").onclick = () => switchMicSource("mic", false);
+    if ($("micDeviceSelect")) $("micDeviceSelect").onchange = () => {
+      selectedMicDeviceId = $("micDeviceSelect").value || "";
+      store.set("g2_mic_device_v1", selectedMicDeviceId);
+    };
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      navigator.mediaDevices.addEventListener("devicechange", () => refreshMicDeviceList());
+    }
     if ($("btnMicPc")) $("btnMicPc").onclick = () => switchMicSource("pc", false);
     if ($("btnMicEven")) $("btnMicEven").onclick = () => switchMicSource("even", true);
     initEvenAgcUI();
