@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.162</title>
+  <title>Even G2 Live Translate HUD v0.1.163</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.162</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.163</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -500,6 +500,21 @@
               <div class="text-[10px] text-slate-500">켜면 큰 소리를 눌러 찢어짐을 줄입니다. 기본은 꺼짐입니다.</div>
             </div>
             <button id="evenAgcToggle" type="button" class="shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-600 bg-slate-800 text-slate-300">OFF</button>
+          </div>
+
+          <!-- v0.1.163: 이븐 소리 증폭 (배율 곱하기, 넘치면 최대치로 제한) -->
+          <div id="evenBoostWrap" class="mb-2 px-0.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-[11px] text-slate-200">이븐 소리 증폭</div>
+              <div class="text-[10px] text-slate-500">작은 목소리를 키웁니다. 높으면 잡음도 함께 커집니다.</div>
+            </div>
+            <select id="evenBoostSelect" class="shrink-0 px-2 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-600 bg-slate-800 text-slate-200">
+              <option value="1">1배 (끔)</option>
+              <option value="1.5">1.5배</option>
+              <option value="2">2배</option>
+              <option value="3">3배</option>
+              <option value="4">4배</option>
+            </select>
           </div>
 
           <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between">
@@ -4898,6 +4913,13 @@ ${transcript}`;
           const dv = new DataView(u8.buffer, u8.byteOffset, n * 2);
           const raw = new Int16Array(n);
           for (let i = 0; i < n; i++) raw[i] = dv.getInt16(i * 2, true);
+          // v0.1.163: 이븐 소리 증폭 배율 적용 (최대치 넘으면 제한)
+          if (evenBoost !== 1) {
+            for (let i = 0; i < n; i++) {
+              const v = raw[i] * evenBoost;
+              raw[i] = v > 32767 ? 32767 : (v < -32768 ? -32768 : Math.round(v));
+            }
+          }
           if (evenAgcOn) {
             const dsp = evenDspProcess(raw);
             evenMonitor(dsp.pcm, dsp.rms);
@@ -6144,6 +6166,8 @@ ${transcript}`;
 
     // 이븐 소리 자동제어 토글: 기본 OFF
     let evenAgcOn = store.get("g2_even_autoctl_v2", "0") === "1";
+    // v0.1.163: 이븐 소리 증폭 배율 (기본 1배)
+    let evenBoost = parseFloat(store.get("g2_even_boost_v1", "1")) || 1;
     function setEvenAgc(on) {
       evenAgcOn = !!on;
       store.set("g2_even_autoctl_v2", evenAgcOn ? "1" : "0");
@@ -6159,6 +6183,16 @@ ${transcript}`;
       if (!b) return;
       setEvenAgc(evenAgcOn);
       b.onclick = () => setEvenAgc(!evenAgcOn);
+      // v0.1.163: 증폭 배율 선택 (기본 1배 = 끔)
+      const sel = $("evenBoostSelect");
+      if (sel) {
+        sel.value = String(evenBoost);
+        sel.onchange = () => {
+          const v = parseFloat(sel.value);
+          evenBoost = [1, 1.5, 2, 3, 4].includes(v) ? v : 1;
+          store.set("g2_even_boost_v1", String(evenBoost));
+        };
+      }
     }
 
     function switchMicSource(nextSource, notifyEven = true) {
