@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.148</title>
+  <title>Even G2 Live Translate HUD v0.1.149</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.148</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.149</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1302,6 +1302,13 @@
       const subFs = Math.min(16, Math.max(11, Math.round(getSubFontSize() * 0.9)));
 
       const frag = document.createDocumentFragment();
+      // v0.1.149: 이븐 안경 출력과 같은 헤더 [예상답변. 유형] 표시
+      const typeLabelWeb = { GREETING: "인사", QUESTION: "질문", LISTEN: "맞장구" }[lastReplyType] || "";
+      const headerDiv = document.createElement("div");
+      headerDiv.style.fontSize = `${subFs}px`;
+      headerDiv.className = "hud-mono font-semibold tracking-tight opacity-80";
+      headerDiv.textContent = `[예상답변${typeLabelWeb ? ". " + typeLabelWeb : ""}]`;
+      frag.appendChild(headerDiv);
       lastReplySuggestions.forEach((item, idx) => {
         const row = document.createElement("div");
         row.className = "hud-reply-item";
@@ -1314,7 +1321,8 @@
         const koDiv = document.createElement("div");
         koDiv.style.fontSize = `${subFs}px`;
         koDiv.className = "font-normal leading-snug tracking-tight break-keep opacity-70 mt-0.5";
-        koDiv.textContent = item.ko || "";
+        // v0.1.149: 이븐 안경과 같은 (한글) 괄호 형식
+        koDiv.textContent = item.ko ? `(${item.ko})` : "";
 
         row.appendChild(enDiv);
         if (item.ko) row.appendChild(koDiv);
@@ -1349,6 +1357,7 @@
 
     // v0.1.145: 2탭 답변 대상 = 마지막 발화의 마지막 질문(없으면 마지막 문장), 이전 발화 = 대명사 해석용 맥락
     function buildReplyInput() {
+      // v0.1.149: 2탭 웹 예상답변 오버레이에 이븐과 같은 [예상답변. 유형] 헤더와 (한글) 괄호 형식 적용
       // v0.1.148: 2탭 예상 답변 한국어를 직독직해에서 자연스러운 구어체로 변경 (프롬프트 규칙 4)
       // v0.1.147: 직전 문단(문단 모드 OFF면 마지막 발화 묶음) + 직전 영어 문장 3개를 AI에 그대로 전달
       const pool = (groupMode === "paragraph" ? getDisplayHudItems() : hudLines) || [];
