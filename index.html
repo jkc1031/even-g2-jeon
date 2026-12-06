@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.147</title>
+  <title>Even G2 Live Translate HUD v0.1.148</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.147</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.148</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1349,6 +1349,7 @@
 
     // v0.1.145: 2탭 답변 대상 = 마지막 발화의 마지막 질문(없으면 마지막 문장), 이전 발화 = 대명사 해석용 맥락
     function buildReplyInput() {
+      // v0.1.148: 2탭 예상 답변 한국어를 직독직해에서 자연스러운 구어체로 변경 (프롬프트 규칙 4)
       // v0.1.147: 직전 문단(문단 모드 OFF면 마지막 발화 묶음) + 직전 영어 문장 3개를 AI에 그대로 전달
       const pool = (groupMode === "paragraph" ? getDisplayHudItems() : hudLines) || [];
       const toEn = (it) => {
@@ -1443,15 +1444,15 @@ Rules:
    - "LISTEN": only explaining or telling a story, no answer needed yet.
 2. Give exactly 3 reply options the user can say next. Every option must fit the type and the context.
 3. English must be very easy: middle-school words, short spoken sentences, under 12 words each.
-4. "ko" must be a literal word-order translation (직독직해) of the English into Korean. Do not paraphrase freely.
+4. "ko" must be a natural, everyday spoken Korean meaning of the English reply (자연스러운 구어체 한국어). Keep the meaning accurate, but do not translate word by word. Keep it short.
 5. Output ONLY valid JSON without markdown fences.${avoidBlock}
 
 {
   "type": "GREETING | QUESTION | LISTEN",
   "options": [
-    {"en": "English reply 1", "ko": "직독직해 한국어 1"},
-    {"en": "English reply 2", "ko": "직독직해 한국어 2"},
-    {"en": "English reply 3", "ko": "직독직해 한국어 3"}
+    {"en": "English reply 1", "ko": "자연스러운 한국어 1"},
+    {"en": "English reply 2", "ko": "자연스러운 한국어 2"},
+    {"en": "English reply 3", "ko": "자연스러운 한국어 3"}
   ]
 }`;
 
