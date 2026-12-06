@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.150</title>
+  <title>Even G2 Live Translate HUD v0.1.152</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.150</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.152</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1259,7 +1259,9 @@
     let replyHistoryEn = [];
     let lastReplySuggestions = [];
     let lastReplyType = "QUESTION";
+    let lastReplyTarget = ""; // v0.1.152 (3/3): AI가 고른 대상 문장
     let replyAbortController = null;
+    let replyInFlight = false; // v0.1.151 (1/3): 생성 중 중복 실행 방지
     let r1KeyTapTimer = null;
     let r1KeyTapCount = 0;
 
@@ -1282,7 +1284,7 @@
       updateR1FooterGuide();
     }
 
-    function renderReplySuggestions(items, roundNum, replyType) {
+    function renderReplySuggestions(items, roundNum, replyType, replyTarget) {
       const overlay = $("hudReplyOverlay");
       const loading = $("hudReplyLoading");
       const list = $("hudReplyList");
@@ -1292,6 +1294,7 @@
 
       lastReplySuggestions = Array.isArray(items) ? items.slice(0, 3) : [];
       lastReplyType = replyType || lastReplyType || "QUESTION";
+      if (replyTarget !== undefined) lastReplyTarget = String(replyTarget || "");
       isReplyOverlayOpen = true;
       isReplyLoading = false;
       if (badge) badge.textContent = `#${Math.max(1, roundNum || 1)}`;
@@ -1309,6 +1312,14 @@
       headerDiv.className = "hud-mono font-semibold tracking-tight opacity-80";
       headerDiv.textContent = `[예상답변${typeLabelWeb ? ". " + typeLabelWeb : ""}]`;
       frag.appendChild(headerDiv);
+      // v0.1.152 (3/3): 대상 문장 표시 (답한 문장을 눈으로 확인)
+      if (lastReplyTarget) {
+        const targetDiv = document.createElement("div");
+        targetDiv.style.fontSize = `${subFs}px`;
+        targetDiv.className = "font-normal leading-snug tracking-tight break-keep opacity-80";
+        targetDiv.textContent = `대상: ${lastReplyTarget}`;
+        frag.appendChild(targetDiv);
+      }
       lastReplySuggestions.forEach((item, idx) => {
         const row = document.createElement("div");
         row.className = "hud-reply-item";
@@ -1373,8 +1384,9 @@
       if (poolEn.length === 0) return { paragraphText: "", lastSentences: [], contextKey: "" };
 
       const paragraphText = poolEn[poolEn.length - 1];
-      const sentences = poolEn.slice(-3).join(" ").split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
-      const lastSentences = sentences.slice(-3);
+      // v0.1.152 (1/3): 최근 5문장을 넘겨 AI가 답해야 할 대상 문장을 고르게 함
+      const sentences = poolEn.slice(-5).join(" ").split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
+      const lastSentences = sentences.slice(-5);
       return {
         paragraphText,
         lastSentences,
@@ -1430,34 +1442,40 @@
       return REPLY_MODEL_IDS.includes(v) ? v : REPLY_MODEL_DEFAULT;
     }
 
-    async function fetchReplySuggestions(paragraphText, lastSentences, excludeList, apiKey, signal) {
+    async function fetchReplySuggestions(paragraphText, lastSentences, excludeList, apiKey, signal, varietyMode = false) {
       const avoidBlock = (excludeList && excludeList.length > 0)
         ? `\nDo NOT repeat any of these earlier replies. Make 3 completely new replies:\n${excludeList.map((s) => `- ${s}`).join("\n")}\n`
         : "";
       const sentenceBlock = (lastSentences || []).map((s, i) => `${i + 1}. ${s}`).join("\n") || "(none)";
+      // v0.1.151 (2/3): 재요청 시 의도 다양성 지시
+      const varietyBlock = varietyMode
+        ? "\nIMPORTANT: Use DIFFERENT intents from the earlier replies (for example agree, ask back, thank, say no politely, give an opinion). Do not reuse the same phrases.\n"
+        : "";
 
       const prompt = `You help a Korean beginner who wears smart glasses reply in English during a live conversation.
 
-[PREVIOUS_PARAGRAPH]
-(Conversation just before. Use it for background only.)
-${paragraphText || "(none)"}
-
-[LAST_SENTENCES]
-(The last English sentences spoken. Reply to these.)
+[RECENT_SENTENCES]
+(The most recent English sentences, oldest first. The last ones may be filler or noise.)
 ${sentenceBlock}
 
 Rules:
-1. Decide the type of the LAST_SENTENCES:
+1. Find the TARGET: the ONE sentence in RECENT_SENTENCES that needs a reply (a question, suggestion, request, or invitation).
+   - Ignore filler or noise at the end (for example "uh", "um", "so", "ah", or a fragment with no meaning).
+   - If several sentences need a reply, pick the most recent one.
+   - Use the other sentences only to understand the context. Do NOT reply to them.
+   - If no sentence needs a reply, set "target" to "" and give short listening replies such as "I see.", "Oh, really?", "Got it."
+2. Decide the type of the TARGET:
    - "GREETING": greeting or small talk.
    - "QUESTION": asks for information, opinion, or confirmation. A question can have no question mark.
    - "LISTEN": only explaining or telling a story, no answer needed yet.
-2. Give exactly 3 reply options the user can say next. Every option must fit the type and the context.
-3. English must be very easy: middle-school words, short spoken sentences, under 12 words each.
-4. "ko" must be a natural, everyday spoken Korean meaning of the English reply (자연스러운 구어체 한국어). Keep the meaning accurate, but do not translate word by word. Keep it short.
-5. Output ONLY valid JSON without markdown fences.${avoidBlock}
+3. Give exactly 3 reply options the user can say next. Every option must answer or react to the TARGET and fit the context.
+4. English must be very easy: middle-school words, short spoken sentences, under 12 words each.
+5. "ko" must be a natural, everyday spoken Korean meaning of the English reply (자연스러운 구어체 한국어). Keep the meaning accurate, but do not translate word by word. Keep it short.
+6. Output ONLY valid JSON without markdown fences.${avoidBlock}${varietyBlock}
 
 {
   "type": "GREETING | QUESTION | LISTEN",
+  "target": "the exact English TARGET sentence, or empty string",
   "options": [
     {"en": "English reply 1", "ko": "자연스러운 한국어 1"},
     {"en": "English reply 2", "ko": "자연스러운 한국어 2"},
@@ -1474,7 +1492,7 @@ Rules:
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: {
-              temperature: excludeList && excludeList.length > 0 ? 0.5 : 0.4,
+              temperature: varietyMode ? 0.9 : (excludeList && excludeList.length > 0 ? 0.5 : 0.4),
               maxOutputTokens: 500,
               responseMimeType: "application/json"
             }
@@ -1505,7 +1523,9 @@ Rules:
         .filter((o) => o.en)
         .filter((o) => !(excludeList || []).some((e) => e.trim().toLowerCase() === o.en.toLowerCase()))
         .slice(0, 3);
-      return { type, options };
+      // v0.1.152 (2/3): AI가 고른 대상 문장
+      const target = String(parsed?.target || "").trim();
+      return { type, options, target };
     }
 
     function forceReturnToTranslation() {
@@ -1596,6 +1616,11 @@ Rules:
 
 
     async function handleR1DoubleTap() {
+      // v0.1.151 (1/3): 생성 중이면 새 요청으로 끊지 않고 무시
+      if (replyInFlight) {
+        showToast("예상 답변을 만드는 중입니다. 잠시만 기다려 주세요.", "info");
+        return;
+      }
       const apiKey = (activeKey || getFallbackKeyFromInput() || "").trim();
       if (!apiKey) {
         showToast("AI 예상 답변을 생성하려면 먼저 Gemini API 키를 입력하세요.", "warn");
@@ -1636,6 +1661,7 @@ Rules:
       const { signal } = replyAbortController;
 
       openReplyOverlayLoading(thisRound);
+      replyInFlight = true;
 
       try {
         const t0 = performance.now();
@@ -1644,8 +1670,19 @@ Rules:
 
         // v0.1.150 (1/3): 중복 제거 후 0개면 최근 6개만 제외하고 한 번 더 요청
         if ((!result.options || result.options.length === 0) && replyHistoryEn.length > 0) {
-          result = await fetchReplySuggestions(paragraphText, lastSentences, replyHistoryEn.slice(-6), apiKey, signal);
+          result = await fetchReplySuggestions(paragraphText, lastSentences, replyHistoryEn.slice(-6), apiKey, signal, true);
           if (signal.aborted) return;
+        }
+
+        // v0.1.151 (3/3): 재요청도 0개면 중복 제거 없이 모델 답변 표시 (빈 화면 방지)
+        let dupFallback = false;
+        if (!result.options || result.options.length === 0) {
+          const raw = await fetchReplySuggestions(paragraphText, lastSentences, [], apiKey, signal, true);
+          if (signal.aborted) return;
+          if (raw.options && raw.options.length > 0) {
+            result = raw;
+            dupFallback = true;
+          }
         }
 
         const replies = result.options;
@@ -1665,18 +1702,23 @@ Rules:
         }
 
         updateStatsUI(performance.now() - t0);
-        renderReplySuggestions(replies, thisRound, result.type);
+        renderReplySuggestions(replies, thisRound, result.type, result.target);
         showToast(
           thisRound === 1
             ? `직전 대화에 맞춘 영어 예상 답변 ${replies.length}개를 제시했습니다. (R1 ×1 이어하기)`
             : `겹치지 않는 새로운 예상 답변 ${replies.length}개를 제시했습니다. (#${thisRound})`,
           "info"
         );
+        if (dupFallback) {
+          showToast("같은 대화 내용이라 비슷한 답이 나왔습니다. 필요하면 한 번 더 눌러 보세요.", "warn");
+        }
       } catch (err) {
         if (err && err.name === "AbortError") return;
         replyRound = Math.max(0, replyRound - 1);
         closeReplyOverlay();
         showToast(`AI 예상 답변 생성 실패: ${err?.message || "네트워크 오류"}`, "error");
+      } finally {
+        replyInFlight = false;
       }
     }
 
@@ -4474,7 +4516,11 @@ ${transcript}`;
       const body = blocks.join("\n\u200B\n") || "예상 답변 없음";
       g2SetStatus("", 0);
       const typeLabel = { GREETING: "인사", QUESTION: "질문", LISTEN: "맞장구" }[lastReplyType] || "";
-      pushTextToEvenG2(`[예상답변${typeLabel ? ". " + typeLabel : ""}]\n` + body, true, true);
+      // v0.1.152 (3/3): 안경 화면에는 대상 문장을 길지 않게 한 줄로 표시
+      const tgtShort = lastReplyTarget
+        ? "\n대상: " + (lastReplyTarget.length > 40 ? lastReplyTarget.slice(0, 40) + "..." : lastReplyTarget)
+        : "";
+      pushTextToEvenG2(`[예상답변${typeLabel ? ". " + typeLabel : ""}]${tgtShort}\n` + body, true, true);
     }
 
     // 안경용 한 덩어리 텍스트: PC 화면과 같은 규칙(resolveDisplayPair)으로 원문/번역을 함께 구성
