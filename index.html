@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.157</title>
+  <title>Even G2 Live Translate HUD v0.1.158</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.157</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.158</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1091,6 +1091,8 @@
       store.set("g2_mic_source_v3", "even");
       store.set("g2_even_mic_input_v1", "phone");
     }
+    // v0.1.158: 선택한 마이크 = "종류|기기ID" (이븐 mic은 "even"). 예전 종류 저장값은 "종류|"로 옮김
+    let evenMicChoice = store.get("g2_even_mic_choice_v2", null) || (evenMicInput === "even" ? "even" : evenMicInput + "|");
     function isGlassesMicActive() { return selectedMicSource === "even" && evenMicInput === "even"; }
     function micInputLabel(kind = evenMicInput) {
       return { even: "even mic", phone: "phone mic", usb: "usb mic", bt: "bluetooth mic" }[kind] || "even mic";
@@ -5513,7 +5515,7 @@ ${transcript}`;
         setConnectionStatus("마이크 권한 요청 중...", "connecting");
         try {
           const baseAudio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-          const deviceId = await resolvePhoneMicDeviceId(phoneKind);
+          const deviceId = await resolveSelectedMicDeviceId(phoneKind);
           if (deviceId === null) {
             setConnectionStatus("마이크 없음", "idle");
             showToast(`${micInputLabel(phoneKind)}가 연결되어 있지 않습니다. 마이크를 연결하거나 이븐 mic를 고르세요.`, "error");
@@ -6005,28 +6007,60 @@ ${transcript}`;
       row.classList.toggle("hidden", selectedMicSource !== "even");
       if (selectedMicSource !== "even") return;
       const inputs = await listAudioInputs();
-      const hasUsb = inputs.some(isUsbMicDevice);
-      const hasBt = inputs.some(isBtMicDevice);
-      const hasPhone = inputs.some((d) => !isUsbMicDevice(d) && !isBtMicDevice(d));
-      // v0.1.156: 실제로 감지된 입력만 목록에 표시 (이븐 mic은 항상 표시)
-      const shown = EVEN_MIC_INPUT_OPTIONS.filter(([val]) =>
-        val === "even" || (val === "phone" && hasPhone) || (val === "usb" && hasUsb) || (val === "bt" && hasBt));
-      // v0.1.156 (2/3): 저장된 입력 기기가 사라졌으면 이븐 mic으로 되돌림 (통역 중에는 건드리지 않음)
-      if (!shown.some(([val]) => val === evenMicInput) && !isRunning) {
-        evenMicInput = "even";
-        store.set("g2_even_mic_input_v1", "even");
-        showToast("연결된 마이크가 없어 이븐 mic으로 되돌렸습니다.", "warn");
+      // v0.1.158: API가 준 실제 기기 이름으로 목록 생성 (이븐 mic은 항상 첫 항목)
+      // "default" 가상 항목은 실제 기기와 중복이라 제외 (기기가 1개뿐이면 유지)
+      const real = inputs.filter((d) => d.deviceId !== "default" || inputs.length === 1);
+      const opts = [["even", "이븐 mic (기본)"]];
+      let blankAdded = false;
+      real.forEach((d) => {
+        const kind = isUsbMicDevice(d) ? "usb" : (isBtMicDevice(d) ? "bt" : "phone");
+        if (!d.deviceId) {
+          // 권한 전에는 기기 ID와 이름이 비어 옴 -> 한 번만 표시
+          if (blankAdded) return;
+          blankAdded = true;
+          opts.push([`${kind}|`, "마이크 (권한 필요)"]);
+          return;
+        }
+        opts.push([`${kind}|${d.deviceId}`, d.label || "마이크 (권한 필요)"]);
+      });
+      // 저장된 선택이 목록에 없을 때: 종류만 저장된 값은 같은 종류 첫 기기로 옮기고, 없으면 이븐 mic으로 복귀
+      let cur = evenMicChoice || "even";
+      if (!opts.some(([v]) => v === cur)) {
+        const kind = cur.split("|")[0];
+        const sameKind = cur.endsWith("|") ? opts.find(([v]) => v.startsWith(kind + "|") && v !== "even") : null;
+        if (sameKind) {
+          cur = sameKind[0];
+        } else if (!isRunning) {
+          cur = "even";
+          showToast("연결된 마이크가 없어 이븐 mic으로 되돌렸습니다.", "warn");
+        }
+      }
+      if (!isRunning) {
+        evenMicChoice = cur;
+        evenMicInput = cur.split("|")[0];
+        store.set("g2_even_mic_choice_v2", cur);
+        store.set("g2_even_mic_input_v1", evenMicInput);
       }
       sel.innerHTML = "";
-      shown.forEach(([val, text]) => {
+      opts.forEach(([val, text]) => {
         const o = document.createElement("option");
         o.value = val;
         o.textContent = text;
         sel.appendChild(o);
       });
-      sel.value = evenMicInput;
+      sel.value = cur;
     }
     // v0.1.155: 입력 종류 -> 실제 기기 ID. "" = 시스템 기본 마이크, null = 해당 기기 없음
+    // v0.1.158: 목록에서 고른 실제 기기 ID로 찾음. 기기 ID가 없으면(종류만 저장된 경우) 기존 종류 방식
+    async function resolveSelectedMicDeviceId(kind) {
+      const choice = evenMicChoice || "";
+      const id = choice.includes("|") ? choice.slice(choice.indexOf("|") + 1) : "";
+      if (!id) return resolvePhoneMicDeviceId(kind);
+      const inputs = await listAudioInputs();
+      const found = inputs.find((x) => x.deviceId === id);
+      return found ? found.deviceId : null;
+    }
+
     async function resolvePhoneMicDeviceId(kind) {
       const inputs = await listAudioInputs();
       if (kind === "usb") { const d = inputs.find(isUsbMicDevice); return d ? d.deviceId : null; }
@@ -6743,9 +6777,12 @@ ${transcript}`;
         $("micDeviceSelect").value = evenMicInput;
         return;
       }
-      evenMicInput = next;
-      store.set("g2_even_mic_input_v1", next);
-      showToast(`입력 마이크: ${micInputLabel()}`, "info");
+      evenMicChoice = next;
+      evenMicInput = next.split("|")[0];
+      store.set("g2_even_mic_choice_v2", next);
+      store.set("g2_even_mic_input_v1", evenMicInput);
+      const picked = $("micDeviceSelect").selectedOptions[0];
+      showToast(`입력 마이크: ${picked ? picked.textContent : micInputLabel()}`, "info");
     };
     if ($("btnMicDeviceRefresh")) $("btnMicDeviceRefresh").onclick = () => ensureMicLabels();
     if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
