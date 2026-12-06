@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.146</title>
+  <title>Even G2 Live Translate HUD v0.1.147</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.146</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.147</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1290,7 +1290,7 @@
       const status = $("hudReplyStatus");
       if (!overlay || !list) return;
 
-      lastReplySuggestions = Array.isArray(items) ? items.slice(0, 2) : [];
+      lastReplySuggestions = Array.isArray(items) ? items.slice(0, 3) : [];
       lastReplyType = replyType || lastReplyType || "QUESTION";
       isReplyOverlayOpen = true;
       isReplyLoading = false;
@@ -1348,29 +1348,28 @@
     }
 
     // v0.1.145: 2탭 답변 대상 = 마지막 발화의 마지막 질문(없으면 마지막 문장), 이전 발화 = 대명사 해석용 맥락
-    function extractReplyTarget() {
-      const units = groupMode === "paragraph" ? getDisplayHudItems() : hudLines;
+    function buildReplyInput() {
+      // v0.1.147: 직전 문단(문단 모드 OFF면 마지막 발화 묶음) + 직전 영어 문장 3개를 AI에 그대로 전달
+      const pool = (groupMode === "paragraph" ? getDisplayHudItems() : hudLines) || [];
       const toEn = (it) => {
         const main = (typeof it === "string" ? it : (it?.text || "")).trim();
         const orig = (typeof it === "string" ? "" : (it?.orig || "")).trim();
         return orig || main;
       };
-      let texts = (units || []).map(toEn).filter(Boolean);
-      if (texts.length === 0 && fullHistory.length > 0) {
-        texts = fullHistory.slice(-3).map(toEn).filter(Boolean);
+      let poolEn = pool.map(toEn).filter(Boolean);
+      if (poolEn.length === 0 && fullHistory.length > 0) {
+        poolEn = fullHistory.map(toEn).filter(Boolean);
       }
-      if (texts.length === 0) return { targetText: "", recentText: "", contextKey: "" };
+      if (poolEn.length === 0) return { paragraphText: "", lastSentences: [], contextKey: "" };
 
-      const lastUtt = texts[texts.length - 1];
-      const sentences = lastUtt.split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
-      const questions = sentences.filter((x) => x.endsWith("?"));
-      const targetText = questions.length > 0 ? questions[questions.length - 1] : (sentences[sentences.length - 1] || lastUtt);
-
-      const prevUtts = texts.slice(0, -1).slice(-2);
-      const restOfLast = sentences.filter((x) => x !== targetText).join(" ");
-      const recentText = [...prevUtts, restOfLast].filter(Boolean).join("\n").trim();
-
-      return { targetText, recentText, contextKey: `${groupMode}|${targetText}` };
+      const paragraphText = poolEn[poolEn.length - 1];
+      const sentences = poolEn.slice(-3).join(" ").split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
+      const lastSentences = sentences.slice(-3);
+      return {
+        paragraphText,
+        lastSentences,
+        contextKey: `${groupMode}|${paragraphText}|${lastSentences.join(" ")}`
+      };
     }
 
     function extractRecentReplyContext() {
@@ -1421,48 +1420,39 @@
       return REPLY_MODEL_IDS.includes(v) ? v : REPLY_MODEL_DEFAULT;
     }
 
-    async function fetchReplySuggestions(targetText, recentText, excludeList, apiKey, signal) {
+    async function fetchReplySuggestions(paragraphText, lastSentences, excludeList, apiKey, signal) {
       const avoidBlock = (excludeList && excludeList.length > 0)
-        ? `\nDo NOT output any of these previous replies again:\n${excludeList.map((s) => `- ${s}`).join("\n")}\n`
+        ? `\nDo NOT repeat any of these earlier replies. Make 3 completely new replies:\n${excludeList.map((s) => `- ${s}`).join("\n")}\n`
         : "";
+      const sentenceBlock = (lastSentences || []).map((s, i) => `${i + 1}. ${s}`).join("\n") || "(none)";
 
-      const prompt = `You are a real-time English conversation coach for a Korean beginner wearing smart glasses (HUD).
-Your ONLY job is to generate instant, natural, easy-to-speak replies to [TARGET_UTTERANCE].
+      const prompt = `You help a Korean beginner who wears smart glasses reply in English during a live conversation.
 
-[User Profile]
-- Nationality: South Korea. Middle-school level English. Use only simple, common words.
-- Role: IT / Technical Support Engineer (Teamcenter support). Use this ONLY if the target is about work or technology. Never force work topics into casual talk.
-- Tone: Polite, friendly, natural spoken English.
+[PREVIOUS_PARAGRAPH]
+(Conversation just before. Use it for background only.)
+${paragraphText || "(none)"}
 
-[RECENT_CONTEXT]
-(Use ONLY to resolve pronouns like "it", "that", "there". NEVER reply to anything in this section):
-${recentText || "(none)"}
+[LAST_SENTENCES]
+(The last English sentences spoken. Reply to these.)
+${sentenceBlock}
 
-[TARGET_UTTERANCE]
-(Reply DIRECTLY and EXCLUSIVELY to this exact utterance):
-${targetText}
-
-[Strict Rules]
-1. Focus 100% on [TARGET_UTTERANCE]. Completely ignore earlier topics in [RECENT_CONTEXT] unless [TARGET_UTTERANCE] directly refers to them.
-2. If [TARGET_UTTERANCE] contains multiple sentences, reply ONLY to the final question or greeting.
-3. Classify [TARGET_UTTERANCE] into one of 3 types:
-   - "GREETING": Hello, small talk, nice to meet you, how are you.
-   - "QUESTION": Asking for information, opinion, preference, or confirmation.
-   - "LISTEN": Just explaining or telling a story (no direct answer needed yet).
-4. Keep every English reply strictly under 10 words using simple, beginner-friendly words.
-5. For "GREETING" or "QUESTION", provide 2 contrasting natural options:
-   - Option 1: Positive / Yes / Direct answer
-   - Option 2: Negative / No / Alternative or follow-up question
-6. For "LISTEN", provide ONLY 1 short active-listening backchannel (e.g., "I see.", "Got it.", "That makes sense.") in opt1 and leave opt2 empty.
-7. Add a very short Korean meaning (under 12 characters) for each option.
-8. Output ONLY valid JSON matching the schema below without markdown fences.${avoidBlock}
+Rules:
+1. Decide the type of the LAST_SENTENCES:
+   - "GREETING": greeting or small talk.
+   - "QUESTION": asks for information, opinion, or confirmation. A question can have no question mark.
+   - "LISTEN": only explaining or telling a story, no answer needed yet.
+2. Give exactly 3 reply options the user can say next. Every option must fit the type and the context.
+3. English must be very easy: middle-school words, short spoken sentences, under 12 words each.
+4. "ko" must be a literal word-order translation (직독직해) of the English into Korean. Do not paraphrase freely.
+5. Output ONLY valid JSON without markdown fences.${avoidBlock}
 
 {
   "type": "GREETING | QUESTION | LISTEN",
-  "opt1_en": "English reply 1",
-  "opt1_ko": "간단 뜻 1",
-  "opt2_en": "English reply 2 (or empty if LISTEN)",
-  "opt2_ko": "간단 뜻 2 (or empty)"
+  "options": [
+    {"en": "English reply 1", "ko": "직독직해 한국어 1"},
+    {"en": "English reply 2", "ko": "직독직해 한국어 2"},
+    {"en": "English reply 3", "ko": "직독직해 한국어 3"}
+  ]
 }`;
 
       const res = await fetchWithKeyFailover(
@@ -1474,8 +1464,8 @@ ${targetText}
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: {
-              temperature: excludeList && excludeList.length > 0 ? 0.4 : 0.3,
-              maxOutputTokens: 320,
+              temperature: excludeList && excludeList.length > 0 ? 0.5 : 0.4,
+              maxOutputTokens: 500,
               responseMimeType: "application/json"
             }
           })
@@ -1498,14 +1488,14 @@ ${targetText}
 
       const cleaned = rawText.replace(/^```(?:json)?\s*/i, "").replace(/```$/i, "").trim();
       const parsed = JSON.parse(cleaned);
-      const type = String(parsed?.type || "").toUpperCase();
-      const clean = (en, ko) => ({ en: String(en || "").trim(), ko: String(ko || "").trim() });
-      const opts = [clean(parsed?.opt1_en, parsed?.opt1_ko)];
-      if (type !== "LISTEN") opts.push(clean(parsed?.opt2_en, parsed?.opt2_ko));
-      return {
-        type: type || "QUESTION",
-        options: opts.filter((r) => r.en).slice(0, 2)
-      };
+      const rawType = String(parsed?.type || "").toUpperCase();
+      const type = ["GREETING", "QUESTION", "LISTEN"].includes(rawType) ? rawType : "QUESTION";
+      const options = (Array.isArray(parsed?.options) ? parsed.options : [])
+        .map((o) => ({ en: String(o?.en || "").trim(), ko: String(o?.ko || "").trim() }))
+        .filter((o) => o.en)
+        .filter((o) => !(excludeList || []).some((e) => e.trim().toLowerCase() === o.en.toLowerCase()))
+        .slice(0, 3);
+      return { type, options };
     }
 
     function forceReturnToTranslation() {
@@ -1614,8 +1604,8 @@ ${targetText}
         pushTextToEvenG2(g2RawWithHeader(""), true, true);
       }
 
-      const { targetText, recentText, contextKey } = extractReplyTarget();
-      if (!targetText) {
+      const { paragraphText, lastSentences, contextKey } = buildReplyInput();
+      if (!paragraphText || lastSentences.length === 0) {
         showToast("분석할 직전 대화가 아직 없습니다.", "warn");
         return;
       }
@@ -1639,7 +1629,7 @@ ${targetText}
 
       try {
         const t0 = performance.now();
-        const result = await fetchReplySuggestions(targetText, recentText, replyHistoryEn, apiKey, signal);
+        const result = await fetchReplySuggestions(paragraphText, lastSentences, replyHistoryEn, apiKey, signal);
         if (signal.aborted) return;
 
         const replies = result.options;
@@ -1660,7 +1650,7 @@ ${targetText}
         renderReplySuggestions(replies, thisRound, result.type);
         showToast(
           thisRound === 1
-            ? `마지막 질문에 맞춘 영어 예상 답변 ${replies.length}개를 제시했습니다. (R1 ×1 이어하기)`
+            ? `직전 대화에 맞춘 영어 예상 답변 ${replies.length}개를 제시했습니다. (R1 ×1 이어하기)`
             : `겹치지 않는 새로운 예상 답변 ${replies.length}개를 제시했습니다. (#${thisRound})`,
           "info"
         );
@@ -4457,7 +4447,7 @@ ${transcript}`;
         return;
       }
       // [B안] coach 카드 형식: 헤더 + 번호별 영어 줄 + (한글 줄), 글자 자르기 없음
-      const items3 = (items || []).slice(0, 2);
+      const items3 = (items || []).slice(0, 3);
       const blocks = items3.map((it, idx) => {
         const en = String(it.en || "-");
         const ko = String(it.ko || "").trim();
@@ -4466,7 +4456,7 @@ ${transcript}`;
       const body = blocks.join("\n\u200B\n") || "예상 답변 없음";
       g2SetStatus("", 0);
       const typeLabel = { GREETING: "인사", QUESTION: "질문", LISTEN: "맞장구" }[lastReplyType] || "";
-      pushTextToEvenG2(`[예상 답변${typeLabel ? " · " + typeLabel : ""}]\n` + body, true, true);
+      pushTextToEvenG2(`[예상답변${typeLabel ? ". " + typeLabel : ""}]\n` + body, true, true);
     }
 
     // 안경용 한 덩어리 텍스트: PC 화면과 같은 규칙(resolveDisplayPair)으로 원문/번역을 함께 구성
