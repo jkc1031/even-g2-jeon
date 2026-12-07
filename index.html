@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.164</title>
+  <title>Even G2 Live Translate HUD v0.1.166</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.164</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.166</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1405,10 +1405,12 @@
       // v0.1.148: 2탭 예상 답변 한국어를 직독직해에서 자연스러운 구어체로 변경 (프롬프트 규칙 4)
       // v0.1.147: 직전 문단(문단 모드 OFF면 마지막 발화 묶음) + 직전 영어 문장 3개를 AI에 그대로 전달
       const pool = (groupMode === "paragraph" ? getDisplayHudItems() : hudLines) || [];
+      // v0.1.166 (2/3): 답변 재료는 영어 원문만 사용. 원문이 없어 한국어 번역(main)만 남으면 제외
       const toEn = (it) => {
         const main = (typeof it === "string" ? it : (it?.text || "")).trim();
         const orig = (typeof it === "string" ? "" : (it?.orig || "")).trim();
-        return orig || main;
+        const txt = orig || main;
+        return /[가-힣]/.test(txt) ? "" : txt;
       };
       let poolEn = pool.map(toEn).filter(Boolean);
       if (poolEn.length === 0 && fullHistory.length > 0) {
@@ -1475,20 +1477,36 @@
       return REPLY_MODEL_IDS.includes(v) ? v : REPLY_MODEL_DEFAULT;
     }
 
-    // v0.1.164 (2/3): AI 응답 형식 오류(JSON 깨짐)일 때만 한 번 더 요청. 네트워크/HTTP/중단 오류는 바로 전달
+    // v0.1.166~165: AI 응답 형식 오류(JSON 깨짐)일 때만 한 번 더 요청. 네트워크/HTTP/중단 오류는 바로 전달
+    // v0.1.166 (1/3): 한 번의 답변 요청 전체에 20초 시간 제한. 시간 초과는 일반 오류로 바꿔서 "답변 준비중" 멈춤을 막음
+    const REPLY_TIMEOUT_MS = 20000;
     async function fetchReplySuggestions(paragraphText, lastSentences, excludeList, apiKey, signal, varietyMode = false) {
-      let lastErr = null;
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        try {
-          return await fetchReplySuggestionsOnce(paragraphText, lastSentences, excludeList, apiKey, signal, varietyMode);
-        } catch (err) {
-          lastErr = err;
-          const isFormatErr = err && /AI 응답 형식/.test(String(err.message || ""));
-          if (!isFormatErr || attempt >= 2 || (signal && signal.aborted)) throw err;
-          console.warn("AI 예상 답변 형식 오류, 한 번 더 요청합니다.", err.message);
-        }
+      const ctl = new AbortController();
+      let timedOut = false;
+      const onOuterAbort = () => { try { ctl.abort(); } catch (e) {} };
+      if (signal) {
+        if (signal.aborted) onOuterAbort();
+        else signal.addEventListener("abort", onOuterAbort);
       }
-      throw lastErr;
+      const timer = setTimeout(() => { timedOut = true; try { ctl.abort(); } catch (e) {} }, REPLY_TIMEOUT_MS);
+      try {
+        let lastErr = null;
+        for (let attempt = 1; attempt <= 2; attempt++) {
+          try {
+            return await fetchReplySuggestionsOnce(paragraphText, lastSentences, excludeList, apiKey, ctl.signal, varietyMode);
+          } catch (err) {
+            if (timedOut) throw new Error("응답이 늦어요. 한 번 더 눌러 주세요.");
+            lastErr = err;
+            const isFormatErr = err && /AI 응답 형식/.test(String(err.message || ""));
+            if (!isFormatErr || attempt >= 2 || ctl.signal.aborted) throw err;
+            console.warn("AI 예상 답변 형식 오류, 한 번 더 요청합니다.", err.message, "원문 앞부분:", err.raw || "(없음)");
+          }
+        }
+        throw lastErr;
+      } finally {
+        clearTimeout(timer);
+        if (signal) signal.removeEventListener("abort", onOuterAbort);
+      }
     }
 
     async function fetchReplySuggestionsOnce(paragraphText, lastSentences, excludeList, apiKey, signal, varietyMode = false) {
@@ -1501,18 +1519,24 @@
         ? "\nIMPORTANT: Use DIFFERENT intents from the earlier replies (for example agree, ask back, thank, say no politely, give an opinion). Do not reuse the same phrases.\n"
         : "";
 
+      const pTrim = String(paragraphText || "").trim();
+      const hintQ = /\?\s*$/.test(pTrim) || /^(was|were|is|are|am|do|does|did|can|could|will|would|should|have|has|what|why|how|when|where|who|which)\b/i.test(pTrim);
       const prompt = `You help a Korean beginner who wears smart glasses reply in English during a live conversation.
 
 [RECENT_SENTENCES]
 (The most recent English sentences, oldest first. The last ones may be filler or noise.)
 ${sentenceBlock}
 
+[TARGET_SENTENCE] (the most recent English sentence): "${paragraphText}"
+App hint: TARGET_SENTENCE ${hintQ ? "looks like a question (it has a question mark or starts with a question word)" : "does not look like a question by itself"}.
+
 Rules:
-1. Find the TARGET: the ONE sentence in RECENT_SENTENCES that needs a reply (a question, suggestion, request, or invitation).
-   - Ignore filler or noise at the end (for example "uh", "um", "so", "ah", or a fragment with no meaning).
-   - If several sentences need a reply, pick the most recent one.
-   - Use the other sentences only to understand the context. Do NOT reply to them.
-   - If no sentence needs a reply, set "target" to "" and give short listening replies such as "I see.", "Oh, really?", "Got it."
+1. Choose the TARGET with these steps:
+   - First check TARGET_SENTENCE. If it is a question or asks for something, it is the TARGET. Never skip it just because it is the last sentence.
+   - If TARGET_SENTENCE is only a short filler or reaction (for example "uh", "yeah", "really", "hmm"), look at the 1 or 2 sentences before it. If one of them is a question or request, that one is the TARGET. Use the filler only as context.
+   - If TARGET_SENTENCE and the sentence before it together form one question (for example "It was hard. Was it easy?"), read both together and use both as the TARGET.
+   - If there is no question or request at all, set "target" to "" and give short listening replies such as "I see.", "Oh, really?", "Got it."
+   - Use the other sentences only to understand the context. Do NOT reply to a sentence that is not the TARGET.
 2. Decide the type of the TARGET:
    - "GREETING": greeting or small talk.
    - "QUESTION": asks for information, opinion, or confirmation. A question can have no question mark.
@@ -1542,7 +1566,7 @@ Rules:
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: {
               temperature: varietyMode ? 0.9 : (excludeList && excludeList.length > 0 ? 0.5 : 0.4),
-              maxOutputTokens: 500,
+              maxOutputTokens: 900,
               responseMimeType: "application/json"
             }
           })
@@ -1577,20 +1601,37 @@ Rules:
       return { type, options, target };
     }
 
-    // v0.1.164 (1/3): AI 응답 JSON 안전 읽기 (코드펜스 제거, {...}만 추출, 따옴표 누락 복구)
+    // v0.1.166: AI 응답 JSON 안전 읽기 (코드펜스 제거, 줄바꿈 정리, 잘린 JSON 닫기, 따옴표 누락 복구)
     function parseAiJson(rawText) {
-      let t = String(rawText || "").trim()
-        .replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
-      const a = t.indexOf("{"), b = t.lastIndexOf("}");
-      if (a >= 0 && b > a) t = t.slice(a, b + 1);
-      try { return JSON.parse(t); } catch (e) {}
-      // 복구 1: "ko": 왜 그랬대요?"  →  "ko": "왜 그랬대요?"  (앞 따옴표 누락)
-      let fixed = t.replace(/("(?:en|ko|type|target)"\s*:\s*)(?!["\[{\d-]|true\b|false\b|null\b)([^\n]+?)\s*(?=[,}\]\n])/g,
-        (m, k, v) => k + '"' + v.replace(/^"+|"+$/g, "").replace(/"/g, "'").trim() + '"');
-      // 복구 2: 마지막 항목 뒤 쉼표 제거
-      fixed = fixed.replace(/,\s*([}\]])/g, "$1");
-      try { return JSON.parse(fixed); } catch (e) {}
-      throw new Error("AI 응답 형식이 올바르지 않습니다");
+      const raw = String(rawText || "");
+      let t = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
+      const a = t.indexOf("{");
+      if (a >= 0) t = t.slice(a);
+      const b = t.lastIndexOf("}");
+      if (b >= 0) t = t.slice(0, b + 1);
+      t = t.replace(/[\r\n\t]+/g, " ");
+      const tries = [t];
+      // 복구 1: 따옴표 누락 (예: "ko": 왜 그랬대요?"})
+      tries.push(t.replace(/("(?:en|ko|type|target)"\s*:\s*)(?!["\[{\d-]|true\b|false\b|null\b)([^\n]+?)\s*(?=[,}\]])/g,
+        (mm, k, v) => k + '"' + v.replace(/^"+|"+$/g, "").replace(/"/g, "'").trim() + '"'));
+      for (const c of tries.slice()) {
+        // 복구 2: 잘린 JSON 닫기 (문자열/괄호 짝 맞추기)
+        let inStr = false, esc = false; const stack = [];
+        for (const ch of c) {
+          if (inStr) { if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === '"') inStr = false; continue; }
+          if (ch === '"') inStr = true; else if (ch === "{") stack.push("}"); else if (ch === "[") stack.push("]");
+          else if ((ch === "}" || ch === "]") && stack.length) stack.pop();
+        }
+        let closed = c + (inStr ? '"' : "") + stack.reverse().join("");
+        tries.push(closed);
+      }
+      for (let c of tries) {
+        c = c.replace(/,\s*([}\]])/g, "$1"); // 복구 3: 뒤쪽 쉼표 제거
+        try { return JSON.parse(c); } catch (e) {}
+      }
+      const err = new Error("AI 응답 형식이 올바르지 않습니다. 한 번 더 눌러 주세요.");
+      err.raw = raw.slice(0, 300);
+      throw err;
     }
 
     function forceReturnToTranslation() {
