@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.167</title>
+  <title>Even G2 Live Translate HUD v0.1.168</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.167</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.168</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1405,12 +1405,14 @@
       // v0.1.148: 2탭 예상 답변 한국어를 직독직해에서 자연스러운 구어체로 변경 (프롬프트 규칙 4)
       // v0.1.147: 직전 문단(문단 모드 OFF면 마지막 발화 묶음) + 직전 영어 문장 3개를 AI에 그대로 전달
       const pool = (groupMode === "paragraph" ? getDisplayHudItems() : hudLines) || [];
-      // v0.1.166 (2/3): 답변 재료는 영어 원문만 사용. 원문이 없어 한국어 번역(main)만 남으면 제외
+      // v0.1.168 (1/2): 줄마다 기준 선택. 원문이 영어(라틴 글자 우세)면 원문, 아니면 번역문(main) 사용
       const toEn = (it) => {
         const main = (typeof it === "string" ? it : (it?.text || "")).trim();
         const orig = (typeof it === "string" ? "" : (it?.orig || "")).trim();
-        const txt = orig || main;
-        return /[가-힣]/.test(txt) ? "" : txt;
+        if (!orig) return main;
+        const latin = (orig.match(/[A-Za-z]/g) || []).length;
+        const hangul = (orig.match(/[가-힣]/g) || []).length;
+        return (latin > 0 && latin >= hangul) ? orig : (main || orig);
       };
       let poolEn = pool.map(toEn).filter(Boolean);
       if (poolEn.length === 0 && fullHistory.length > 0) {
@@ -1520,20 +1522,23 @@
         : "";
 
       const pTrim = String(paragraphText || "").trim();
-      const hintQ = /\?\s*$/.test(pTrim) || /^(was|were|is|are|am|do|does|did|can|could|will|would|should|have|has|what|why|how|when|where|who|which)\b/i.test(pTrim);
+      // v0.1.168 (1/2): 한국어 질문 힌트 추가 (끝말 ~요?/~까?/~니?, 질문 단어 뭐/언제/왜 등)
+      const hintQ = /\?\s*$/.test(pTrim) || /^(was|were|is|are|am|do|does|did|can|could|will|would|should|have|has|what|why|how|when|where|who|which)\b/i.test(pTrim)
+        || /(요|까|니|나요|습니까)\s*[?？]?\s*$/.test(pTrim) || /(뭐|무엇|언제|어디|누구|왜|어떻게|어때|어느|몇)/.test(pTrim);
       const prompt = `You help a Korean beginner who wears smart glasses reply in English during a live conversation.
 
-[RECENT_SENTENCES] (English original text, oldest first. The LAST one is the most recent.):
+[RECENT_SENTENCES] (about 6 lines, oldest first. The LAST line is the most recent.
+Each line is the English original when it is English, otherwise the Korean translation. Lines may be in English or Korean):
 ${sentenceBlock}
 
 App hint: the most recent sentence ${hintQ ? "looks like a question (it has a question mark or a question word)" : "does not look like a question by itself"}. Use this only as a hint.
 
 Rules:
-1. Find the question to answer:
-   - Check RECENT_SENTENCES from the most recent one backward.
-   - A sentence is a question if it has a question mark, or if it has a question form (for example it starts with Do, Did, Is, Are, Can, Will, or contains What, Why, How, Where, When, Who). A question may have no question mark.
-   - If there are several questions, answer the LAST (most recent) one.
-   - Use the other sentences only to understand the context.
+1. Read all lines to understand the conversation. Then find the question to answer:
+   - An English line is a question if it has a question mark, or if it has a question form (for example it starts with Do, Did, Is, Are, Can, Will, or contains What, Why, How, Where, When, Who). A question may have no question mark.
+   - A Korean line is a question if it ends with a question ending (for example ~요?, ~까?, ~니?, ~나요?, ~습니까?) or contains a question word (for example 뭐, 무엇, 언제, 어디, 누구, 왜, 어떻게, 어때, 몇). A question may have no question mark.
+   - If there are several questions, answer the MOST RECENT one (the latest line that is a question).
+   - Use the other lines only to understand the context.
 2. If there is a question:
    - Set "type" to "QUESTION".
    - Set "target" to the exact English text of that question.
@@ -1545,7 +1550,7 @@ Rules:
      - empathy: "That sounds fun!", "I feel the same.", "That must be hard."
      - response: "Oh, I see.", "Oh, really?", "Wow, that's great."
    - Do NOT ask a new question in these replies.
-4. English must be very easy: middle-school words, short spoken sentences, under 12 words each.
+4. Always write the reply options in English, even if the question is in Korean. English must be very easy: middle-school words, short spoken sentences, under 12 words each.
 5. "ko" must be natural, everyday spoken Korean that a Korean person would really say. Do NOT translate word by word. Keep the meaning accurate and keep it short.
 6. Output ONLY valid JSON without markdown fences.${avoidBlock}${varietyBlock}
 
