@@ -181,3 +181,8 @@ Even G2 Live Translate v0.1.47
 - 요청마다 API 키 순환 (쿨다운/사용 중 키 제외), thinkingBudget 0 (미지원 시 자동 재시도)
 - 배경 프리페치/캐시 로직 제거
 - 이번 버전 실기기 검증 전
+
+[v0.1.179]
+- HTTP 400(Request contains an invalid argument) 발생 시 responseSchema와 thinkingConfig를 빼고 1회 재요청 (실기기 로그에서 두 키 모두 400 후 실패)
+- 400 발생 시 디버그 로그에 Google 오류 문구 표시
+- 이번 버전 실기기 검증 전
