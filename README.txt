@@ -1,4 +1,10 @@
-Even G2 Live Translate HUD v0.1.181
+Even G2 Live Translate HUD v0.1.182
+
+v0.1.182:
+- AI 예상 답변이 감탄만 하지 않고, 상대가 말한 대상이나 이유를 넣도록 프롬프트 수정.
+  예) "와 헤어지면 너무 잔인하다" -> "Oh no, breaking up is so cruel." 형태.
+- 답변 길이 제한 12단어 -> 15단어로 완화. 쉬운 단어 원칙은 유지.
+- 이번 버전 실기기 검증 전.
 
 v0.1.181:
 - AI 예상 답변 엔진 선택 항목을 Gemini 3.5 Flash-Lite(기본·빠름)와 Gemini 3.5 Flash(정확도 우선)로 정리. 기존 3.6 Flash 항목은 제거.
