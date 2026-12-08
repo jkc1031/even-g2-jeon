@@ -1,4 +1,27 @@
-Even G2 Live Translate HUD v0.1.176
+Even G2 Live Translate HUD v0.1.180
+
+v0.1.180:
+- 응답은 정상(200)인데 중복 제외 후 답변이 0개가 되어 "새 답변 없음"으로 실패하던 문제 수정. 이 경우 받은 답변을 그대로 표시.
+- 디버그 로그에 "응답 옵션: 원본 N개 → 중복 제외 후 M개" 줄 추가.
+- 이번 버전 실기기 검증 전.
+
+v0.1.179:
+- HTTP 400(Request contains an invalid argument) 발생 시 responseSchema와 thinkingConfig를 빼고 1회 재요청 (실기기 로그에서 두 키 모두 400 후 실패).
+- 400 발생 시 디버그 로그에 Google 오류 문구 표시.
+- 이번 버전 실기기 검증 전.
+
+v0.1.178:
+- 예상 답변 2개 고정 (기존 3개 -> 2개), 형식: 쉬운 영어 + 해요체 한글 번역.
+- 최근 5문장 문맥 사용 (질문/듣기/인사 판단 규칙 명시).
+- 응답 JSON 스키마 강제 (type, target, intent_ko, options[en, ko]).
+- 요청 1개 기본 발사, 4초 내 응답 없거나 빠른 실패 시에만 다른 키로 추가 요청 (먼저 온 답 사용, 나머지 중단). 기존 1차+추가 동시 요청 방식은 변경.
+- 요청마다 API 키 순환 (쿨다운/사용 중 키 제외), thinkingBudget 0 (미지원 시 자동 재시도).
+- 이번 버전 실기기 검증 전.
+
+v0.1.177:
+- 배경 미리 요청(프리페치) 및 캐시 로직 완전 제거.
+- 예상 답변 문맥을 최근 5문장으로 확장.
+- API 키 교체: 요청마다 키 순환, 쿨다운/사용 중 키 제외.
 
 v0.1.176:
 - 백그라운드 미리 만들기 기능 완전 삭제 (상대방 말 확정 시 미리 요청하던 기능 제거, 부하 감소).
@@ -172,17 +195,3 @@ Even G2 Live Translate v0.1.47
 - index.html : even_g2_live_translate_hud.html 사본 (원본 수정 시 다시 복사)
 - app.json   : g2-microphone 권한 선언 (스키마는 SDK 문서와 대조 필요)
 실행: 로컬 서버(예: npx serve) → evenhub qr 로 QR 생성 → Even Realities 앱에서 스캔
-
-[v0.1.178]
-- 예상 답변 2개 고정 (기존 3개 -> 2개), 답변 형식: 쉬운 영어 + 해요체 한글 번역
-- 최근 5문장 문맥 사용 (질문/듣기/인사 판단 규칙 명시)
-- 응답 JSON 스키마 강제 (type, target, intent_ko, options[en, ko])
-- 요청 1개 기본 발사, 4초 내 응답 없거나 빠른 실패 시에만 다른 키로 추가 요청 (먼저 온 답 사용, 나머지 중단)
-- 요청마다 API 키 순환 (쿨다운/사용 중 키 제외), thinkingBudget 0 (미지원 시 자동 재시도)
-- 배경 프리페치/캐시 로직 제거
-- 이번 버전 실기기 검증 전
-
-[v0.1.179]
-- HTTP 400(Request contains an invalid argument) 발생 시 responseSchema와 thinkingConfig를 빼고 1회 재요청 (실기기 로그에서 두 키 모두 400 후 실패)
-- 400 발생 시 디버그 로그에 Google 오류 문구 표시
-- 이번 버전 실기기 검증 전
