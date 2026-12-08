@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.175</title>
+  <title>Even G2 Live Translate HUD v0.1.178</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.175</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.178</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1381,40 +1381,6 @@
       updateR1FooterGuide();
     }
 
-    // v0.1.175 (2/3): 상대방 말이 확정되면 잠깐 뒤 백그라운드에서 답변 3개를 미리 준비 (같은 문맥이면 캐시 사용)
-    let replyPrefetch = { key: "", status: "idle", promise: null };
-    let prefetchTimer = null;
-    function schedulePrefetch() {
-      if (!isRunning) return;
-      clearTimeout(prefetchTimer);
-      prefetchTimer = setTimeout(runReplyPrefetch, 1200);
-    }
-    function runReplyPrefetch() {
-      if (!isRunning) return;
-      const apiKey = (activeKey || getFallbackKeyFromInput() || "").trim();
-      if (!apiKey) return;
-      const { paragraphText, lastSentences, contextKey } = buildReplyInput();
-      if (!paragraphText || lastSentences.length === 0 || !contextKey) return;
-      if (replyPrefetch.key === contextKey) return; // 같은 문맥은 한 번만 미리 만듦
-      const entry = { key: contextKey, status: "pending", promise: null };
-      replyPrefetch = entry;
-      replyPrefetchRunning++;
-      replyDebug("백그라운드 미리 만들기 시작 (키 랜덤)");
-      entry.promise = fetchReplySuggestions(paragraphText, lastSentences, replyHistoryEn.slice(-6), apiKey, new AbortController().signal, false, 15000)
-        .then((r) => {
-          entry.status = "ready";
-          replyDebug(`미리 만들기 완료: 새 답 ${(r.options || []).length}개`);
-          return r;
-        })
-        .catch((e) => {
-          entry.status = "failed";
-          replyDebug(`미리 만들기 실패: ${(e && e.message) || "오류"}`);
-          throw e;
-        })
-        .finally(() => { replyPrefetchRunning = Math.max(0, replyPrefetchRunning - 1); });
-      entry.promise.catch(() => {});
-    }
-
     function closeReplyOverlay() {
       try { replyDebug("답변 창 닫힘 호출 경로: " + String((new Error().stack || "").split("\n")[2] || "").trim().slice(0, 90)); } catch (e) {}
       if (replyAbortController) {
@@ -1544,29 +1510,26 @@
     // v0.1.174: 답변 요청 중에는 키를 랜덤으로 고르고, 동시에 나가는 요청끼리 같은 키를 피함
     let replyKeyMode = false;
     let replyKeysInFlight = [];
-    // v0.1.175 (1/3): 키별 응답 시간(지수 이동 평균) 기록. 빠른 키를 우선하되 한 키에만 몰리지 않도록 상위 후보 중 랜덤
-    const replyKeyLatency = new Map();
-    function recordReplyKeyLatency(key, ms) {
-      if (!key || !isFinite(ms)) return;
-      const prev = replyKeyLatency.get(key);
-      replyKeyLatency.set(key, prev == null ? ms : prev * 0.7 + ms * 0.3);
-    }
+    // v0.1.178: 예상 답변 요청마다 API 키를 순서대로 바꿔 씀. 쿨다운 중이거나 이번 요청에서 실패한 키, 사용 중인 키는 건너뜀
+    let replyKeyCursor = 0;
     function pickReplyKey(excludeKeys = []) {
       const all = getApiKeys();
       if (all.length === 0) return getNextApiKey("rest", excludeKeys);
-      const notTried = all.filter((k) => !excludeKeys.includes(k));
-      const base = notTried.length > 0 ? notTried : all;
-      const usable = base.filter((k) => !isKeyInCooldown(k));
-      const pool = usable.length > 0 ? usable : base;
-      const free = pool.filter((k) => !replyKeysInFlight.includes(k));
-      const cand = free.length > 0 ? free : pool;
-      // 응답 기록이 없는 키는 중간값(1500ms)으로 봐서 새 키도 기회를 받게 함
-      const sorted = [...cand].sort((x, y) => (replyKeyLatency.get(x) ?? 1500) - (replyKeyLatency.get(y) ?? 1500));
-      const topN = Math.max(3, Math.ceil(sorted.length / 3));
-      const top = sorted.slice(0, topN);
-      const picked = top[Math.floor(Math.random() * top.length)];
-      lastPickedApiKey = picked;
-      return picked;
+      const n = all.length;
+      for (let i = 0; i < n; i++) {
+        const k = all[(replyKeyCursor + i) % n];
+        if (excludeKeys.includes(k) || isKeyInCooldown(k) || replyKeysInFlight.includes(k)) continue;
+        replyKeyCursor = (replyKeyCursor + i + 1) % n;
+        lastPickedApiKey = k;
+        replyKeysInFlight.push(k);
+        return k;
+      }
+      // 모든 키가 쉬는 중이면 다음 순서 키를 그냥 사용
+      const k = all[replyKeyCursor % n];
+      replyKeyCursor = (replyKeyCursor + 1) % n;
+      lastPickedApiKey = k;
+      replyKeysInFlight.push(k);
+      return k;
     }
     function replyKeyTail(k) { return k ? "..." + String(k).slice(-4) : "없음"; }
     document.addEventListener("click", (e) => {
@@ -1586,6 +1549,74 @@
       const st = $("hudReplyStatus");
       if (st) st.textContent = txt;
     }
+    // v0.1.178: Gemini 제안 반영 - 응답 JSON 스키마 강제 (파싱 오류 감소)
+    const REPLY_RESPONSE_SCHEMA = {
+      type: "OBJECT",
+      properties: {
+        type: { type: "STRING", enum: ["QUESTION", "LISTEN", "GREETING"] },
+        target: { type: "STRING" },
+        intent_ko: { type: "STRING" },
+        options: {
+          type: "ARRAY",
+          items: {
+            type: "OBJECT",
+            properties: { en: { type: "STRING" }, ko: { type: "STRING" } },
+            required: ["en", "ko"]
+          }
+        }
+      },
+      required: ["type", "target", "options"]
+    };
+    let replyThinkingOk = true; // thinking 설정이 거절되면 false로 바꾸고 설정 없이 재요청
+    const REPLY_HEDGE_MS = 4000; // 요청 1개가 기본, 4초 안에 답이 없으면 다른 키로 추가 요청
+    // v0.1.178: 먼저 온 답을 쓰고, 나머지 요청은 중단. 빠르게 실패하면 바로 추가 요청
+    function hedgedReply(startPrimary, startHedge, delayMs, parentSignal) {
+      return new Promise((resolve, reject) => {
+        let settled = false, pending = 0, hedged = false, lastErr = null, timer = null, winCtl = null;
+        const ctls = [];
+        const finish = (ok, val) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (ok) ctls.forEach((c) => { if (c !== winCtl) { try { c.abort(); } catch (e) {} } });
+          if (ok) resolve(val); else reject(val);
+        };
+        const maybeEnd = () => {
+          if (settled) return;
+          if (pending === 0 && !hedged) { hedged = true; replyDebug("빠른 실패: 다른 키로 추가 요청"); launch(startHedge, "추가"); return; }
+          if (pending === 0) finish(false, lastErr || new Error("응답이 없어요."));
+        };
+        const launch = (fn, via) => {
+          const ctl = new AbortController();
+          ctls.push(ctl);
+          if (parentSignal) {
+            if (parentSignal.aborted) { try { ctl.abort(); } catch (e) {} }
+            else parentSignal.addEventListener("abort", () => { try { ctl.abort(); } catch (e) {} });
+          }
+          pending++;
+          Promise.resolve().then(() => fn(ctl.signal)).then((r) => {
+            pending--;
+            if (settled) return;
+            if (r && r.options && r.options.length > 0) { winCtl = ctl; finish(true, r); return; }
+            lastErr = new Error("새 답변 없음(중복)");
+            maybeEnd();
+          }, (e) => {
+            pending--;
+            if (settled) return;
+            lastErr = e;
+            maybeEnd();
+          });
+        };
+        launch(startPrimary, "1차");
+        timer = setTimeout(() => {
+          if (settled || hedged) return;
+          hedged = true;
+          replyDebug(`${Math.round(delayMs / 1000)}초 경과: 다른 키로 추가 요청`);
+          launch(startHedge, "추가");
+        }, delayMs);
+      });
+    }
+
     async function fetchReplySuggestions(paragraphText, lastSentences, excludeList, apiKey, signal, varietyMode = false, timeoutMs = REPLY_TIMEOUT_MS) {
       const ctl = new AbortController();
       let timedOut = false;
@@ -1619,7 +1650,7 @@
     async function fetchReplySuggestionsOnce(paragraphText, lastSentences, excludeList, apiKey, signal, varietyMode = false) {
       replyDebug(`AI 요청 (${varietyMode ? "추가" : "1차"}) 모델=${typeof getReplyModelId === "function" ? getReplyModelId() : "?"}, 제외 ${(excludeList || []).length}개`);
       const avoidBlock = (excludeList && excludeList.length > 0)
-        ? `\nDo NOT repeat any of these earlier replies. Make 3 completely new replies:\n${excludeList.map((s) => `- ${s}`).join("\n")}\n`
+        ? `\nDo NOT repeat any of these earlier replies. Make 2 completely new replies:\n${excludeList.map((s) => `- ${s}`).join("\n")}\n`
         : "";
       const sentenceBlock = (lastSentences || []).map((s, i) => `${i + 1}. ${s}`).join("\n") || "(none)";
       // v0.1.151 (2/3): 재요청 시 의도 다양성 지시
@@ -1633,43 +1664,33 @@
         || /(요|까|니|나요|습니까)\s*[?？]?\s*$/.test(pTrim) || /(뭐|무엇|언제|어디|누구|왜|어떻게|어때|어느|몇)/.test(pTrim);
       const prompt = `You help a Korean beginner who wears smart glasses reply in English during a live conversation.
 
-[RECENT_SENTENCES] (about 6 lines, oldest first. The LAST line is the most recent.
-Each line is the English original when it is English, otherwise the Korean translation. Lines may be in English or Korean):
+[RECENT_SENTENCES] (up to 6 lines, oldest first. The LAST line is the most recent.
+Each line is the English original when it is English, otherwise a Korean translation):
 ${sentenceBlock}
 
-App hint: the most recent sentence ${hintQ ? "looks like a question (it has a question mark or a question word)" : "does not look like a question by itself"}. Use this only as a hint.
+App hint: the most recent sentence ${hintQ ? "looks like a question" : "does not look like a question by itself"}. Use this only as a hint.
 
-Rules:
-1. Read all lines to understand the conversation. Then find the question to answer:
-   - An English line is a question if it has a question mark, or if it has a question form (for example it starts with Do, Did, Is, Are, Can, Will, or contains What, Why, How, Where, When, Who). A question may have no question mark.
-   - A Korean line is a question if it ends with a question ending (for example ~요?, ~까?, ~니?, ~나요?, ~습니까?) or contains a question word (for example 뭐, 무엇, 언제, 어디, 누구, 왜, 어떻게, 어때, 몇). A question may have no question mark.
-   - If there are several questions, answer the MOST RECENT one (the latest line that is a question).
-   - Use the other lines only to understand the context.
-2. If there is a question:
-   - Set "type" to "QUESTION".
-   - Set "target" to the exact English text of that question.
-   - Give exactly 3 reply options that directly answer that question.
-3. If there is NO question:
-   - Set "type" to "LISTEN" if the other person is only telling a story or explaining. Use "GREETING" for greetings or small talk.
-   - Set "target" to "".
-   - All 3 reply options must be empathy or short responses to what the other person said. Mix them, for example:
-     - empathy: "That sounds fun!", "I feel the same.", "That must be hard."
-     - response: "Oh, I see.", "Oh, really?", "Wow, that's great."
-   - Do NOT ask a new question in these replies.
-4. Always write the reply options in English, even if the question is in Korean. English must be very easy: middle-school words, short spoken sentences, under 12 words each.
-5. "ko" must be natural, everyday spoken Korean that a Korean person would really say. Do NOT translate word by word. Keep the meaning accurate and keep it short.
-6. Output ONLY valid JSON without markdown fences.${avoidBlock}${varietyBlock}
+Steps:
+1. Read ALL lines to understand the flow of the conversation.
+2. Find the sentence that needs a reply:
+   - English question: it has a question mark, or it starts with or contains Do, Did, Is, Are, Can, Will, What, Why, How, Where, When, Who. A question may have no question mark.
+   - Korean question: it ends with a question ending (~요?, ~까?, ~니?, ~나요?, ~습니까?) or has a question word (뭐, 무엇, 언제, 어디, 누구, 왜, 어떻게, 어때, 몇). A question may have no question mark.
+   - If there are several questions, pick the MOST RECENT one. Use the other lines only for context.
+3. If there is a question:
+   - "type" = "QUESTION". "target" = the exact text of that question.
+   - Give exactly 2 replies that directly answer it: first "short" (one short sentence), then "natural" (a friendly everyday answer).
+4. If there is NO question:
+   - "type" = "LISTEN" if the other person is telling a story or explaining. "type" = "GREETING" for greetings or small talk. "target" = "".
+   - Give exactly 2 short replies that show empathy or response (for example "That sounds fun!" or "Oh, really?"). Do NOT ask a new question.
+5. English rules: middle-school level words only, short spoken sentences, under 12 words each. No rare words and no formal grammar.
+6. "ko" rules: natural, everyday spoken Korean (해요체) that a Korean person would really say. Do NOT translate word by word.
+7. "intent_ko": what the other person wants, in Korean, about 15 characters.
+8. Output ONLY valid JSON. No markdown.${avoidBlock}${varietyBlock}
 
-{
-  "type": "QUESTION | LISTEN | GREETING",
-  "target": "the exact English question, or empty string",
-  "options": [
-    {"en": "English reply 1", "ko": "자연스러운 한국어 1"},
-    {"en": "English reply 2", "ko": "자연스러운 한국어 2"},
-    {"en": "English reply 3", "ko": "자연스러운 한국어 3"}
-  ]
-}`;
+JSON shape:
+{"type":"QUESTION | LISTEN | GREETING","target":"exact question or empty string","intent_ko":"Korean intent","options":[{"en":"reply 1","ko":"한국어 1"},{"en":"reply 2","ko":"한국어 2"}]}`;
 
+      const useThinking = replyThinkingOk !== false;
       const res = await fetchWithKeyFailover(
         (k) => `https://generativelanguage.googleapis.com/v1beta/models/${getReplyModelId()}:generateContent?key=${encodeURIComponent(k)}`,
         {
@@ -1680,8 +1701,10 @@ Rules:
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: {
               temperature: varietyMode ? 0.9 : (excludeList && excludeList.length > 0 ? 0.5 : 0.4),
-              maxOutputTokens: 1536,
-              responseMimeType: "application/json"
+              maxOutputTokens: 400,
+              responseMimeType: "application/json",
+              responseSchema: REPLY_RESPONSE_SCHEMA,
+              ...(useThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {})
             }
           })
         }
@@ -1693,6 +1716,11 @@ Rules:
           const errJson = await res.json();
           if (errJson?.error?.message) errDetail = errJson.error.message;
         } catch (e) {}
+        if (useThinking && /thinking/i.test(errDetail)) {
+          replyThinkingOk = false;
+          replyDebug("thinking 설정 미지원: 설정 없이 다시 요청");
+          return fetchReplySuggestionsOnce(paragraphText, lastSentences, excludeList, apiKey, signal, varietyMode);
+        }
         throw new Error(errDetail);
       }
 
@@ -1721,10 +1749,11 @@ Rules:
         .map((o) => ({ en: String(o?.en || "").trim(), ko: String(o?.ko || "").trim() }))
         .filter((o) => o.en)
         .filter((o) => !(excludeList || []).some((e) => e.trim().toLowerCase() === o.en.toLowerCase()))
-        .slice(0, 3);
+        .slice(0, 2);
       // v0.1.152 (2/3): AI가 고른 대상 문장
       const target = String(parsed?.target || "").trim();
-      return { type, options, target };
+      const intent = String(parsed?.intent_ko || "").trim();
+      return { type, options, target, intent };
     }
 
     // v0.1.166: AI 응답 JSON 안전 읽기 (코드펜스 제거, 줄바꿈 정리, 잘린 JSON 닫기, 따옴표 누락 복구)
@@ -1919,49 +1948,21 @@ Rules:
 
       try {
         const t0 = replyStartedAt;
-        const pre = replyPrefetch;
-        const preUsable = pre.key === contextKey && pre.promise && pre.status !== "idle";
-        let a, b;
-        if (preUsable) {
-          setReplyStage(pre.status === "ready" ? "미리 준비된 답변 사용" : "미리 준비 중인 답변 기다리는 중");
-          replyDebug(pre.status === "ready" ? "캐시 사용: 미리 준비된 답변 (대기 0초)" : "캐시 대기: 준비 중인 답변을 기다림");
-          try {
-            a = { status: "fulfilled", value: await withDeadline(pre.promise, remain(), "미리 준비 답변") };
-          } catch (e) {
-            a = { status: "rejected", reason: e };
-          }
-          const usable = a.status === "fulfilled" ? (a.value.options || []).filter((o) => o && o.en && !replyHistoryEn.slice(-6).some((h) => h.toLowerCase() === o.en.toLowerCase())) : [];
-          if (usable.length >= 3) {
-            b = { status: "fulfilled", value: { type: "", options: [], target: "" } };
-          } else {
-            setReplyStage("추가 답변 요청 중");
-            replyDebug("캐시 답변이 부족해 추가 요청 1회를 보냄");
-            b = await withDeadline(fetchReplySuggestions(paragraphText, lastSentences, replyHistoryEn.slice(-6), apiKey, signal, true, remain()), remain(), "추가 요청")
-              .then((v) => ({ status: "fulfilled", value: v }), (e) => ({ status: "rejected", reason: e }));
-          }
-        } else {
-          setReplyStage("1차·추가 동시 요청 중");
-          replyDebug("캐시 없음: 1차와 추가 요청을 동시에 보냄 (키 랜덤)");
-          [a, b] = await Promise.allSettled([
-            withDeadline(fetchReplySuggestions(paragraphText, lastSentences, replyHistoryEn.slice(-6), apiKey, signal, false, remain()), remain(), "1차 요청"),
-            withDeadline(fetchReplySuggestions(paragraphText, lastSentences, replyHistoryEn.slice(-6), apiKey, signal, true, remain()), remain(), "추가 요청"),
-          ]);
-        }
+        setReplyStage("답변 요청 중 (요청마다 키 교체)");
+        const reqStart = (variety) => (sig) => withDeadline(
+          fetchReplySuggestions(paragraphText, lastSentences, replyHistoryEn.slice(-6), apiKey, sig, variety, remain()),
+          remain(), variety ? "추가 요청" : "1차 요청"
+        ).then((x) => Object.assign(x, { via: variety ? "추가" : "1차" }));
+        const r = await hedgedReply(reqStart(false), reqStart(true), REPLY_HEDGE_MS, signal);
         if (!isStillCurrent()) return;
 
-        const oa = a.status === "fulfilled" ? (a.value.options || []) : [];
-        const ob = b.status === "fulfilled" ? (b.value.options || []) : [];
-        const merged = [];
-        [...oa, ...ob].forEach((o) => {
-          if (o && o.en && merged.length < 3 && !merged.some((m) => m.en.toLowerCase() === o.en.toLowerCase())) merged.push(o);
-        });
-        const first = a.status === "fulfilled" ? a.value : (b.status === "fulfilled" ? b.value : null);
-        const type = first ? first.type : "";
-        const target = first ? first.target : "";
-        replyDebug(`결과: 1차 ${describe(a)} · 추가 ${describe(b)} → 표시 ${merged.length}개`);
-
+        const merged = (r.options || []).slice(0, 2);
+        const type = r.type;
+        const target = r.target;
+        replyDebug(`결과: ${r.via || "?"} 요청에서 받음 → 표시 ${merged.length}개`);
+        if (r.intent) replyDebug("의도: " + r.intent);
         if (merged.length === 0) {
-          throw new Error(`새 답변 없음 [1차: ${describe(a)} / 추가: ${describe(b)}]`);
+          throw new Error("새 답변 없음(중복)");
         }
 
         merged.forEach((r) => {
@@ -3583,7 +3584,6 @@ ${transcript}`;
     function commitCurrentLine(force = true) {
       clearTimeout(idleCommitTimer);
       clearTimeout(stableFlushTimer);
-      schedulePrefetch(); // v0.1.175 (2/3)
       if (stableBuffer) {
         currentTranslated += stableBuffer;
         stableBuffer = "";
@@ -6835,7 +6835,7 @@ ${transcript}`;
           ae.name = "AbortError";
           throw ae;
         }
-        const key = (replyKeyMode || replyPrefetchRunning > 0) ? pickReplyKey(triedKeys) : getNextApiKey("rest", triedKeys);
+        const key = replyKeyMode ? pickReplyKey(triedKeys) : getNextApiKey("rest", triedKeys);
         if (!key) {
           throw new Error("등록된 API 키가 없습니다. 설정에서 키를 추가해 주세요.");
         }
@@ -6845,12 +6845,10 @@ ${transcript}`;
         const url = typeof urlBuilder === "function" ? urlBuilder(key) : urlBuilder;
         try {
           replyKeysInFlight.push(key);
-          const reqStartedAt = performance.now();
           const res = await fetch(url, options).finally(() => {
             const i = replyKeysInFlight.indexOf(key);
             if (i >= 0) replyKeysInFlight.splice(i, 1);
           });
-          if (res.ok) recordReplyKeyLatency(key, performance.now() - reqStartedAt);
           replyDebug(`키 ${replyKeyTail(key)} 응답 HTTP ${res.status}`);
           if (res.status === 429) {
             // 한도 초과: 60초 제외 후 다음 키
