@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.169</title>
+  <title>Even G2 Live Translate HUD v0.1.170</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.169</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.170</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -1718,7 +1718,6 @@ Rules:
         if (isPaused) {
           resumeCapture();
         } else {
-          pickPinnedKeyOnPause();
           pauseCapture();
         }
         return;
@@ -4162,6 +4161,16 @@ ${transcript}`;
             clearTimeout(reconnectTimer);
             reconnectTimer = setTimeout(() => {
               if (isRunning && !isUserStopping && !isPaused) {
+                // v0.1.170 (2/3): 재연결 직전에 기본 키가 쿨다운(429) 중이면 살아 있는 다른 키로 바꾸고 헤더 갱신
+                if (activeKey && isKeyInCooldown(activeKey)) {
+                  const nextKey = getNextApiKey("websocket", [activeKey]);
+                  if (nextKey && nextKey !== activeKey) {
+                    const prevTail = activeKey.slice(-4);
+                    activeKey = nextKey;
+                    updateApiKeyHeaderLabel();
+                    showToast(`API 키 전환: ...${prevTail} → ...${nextKey.slice(-4)}`, "info");
+                  }
+                }
                 openWebSocketSessions();
               }
             }, 900);
@@ -6619,58 +6628,26 @@ ${transcript}`;
     }
 
     let lastPickedApiKey = "";
-    // v0.1.144: 잠시멈춤 때 지정되는 "다음 사용 키" (다음 API 요청 1회에만 사용)
-    let pinnedApiKey = null;
-    // 잠시멈춤 시 직전 키와 다른 키를 랜덤으로 골라 다음 요청용으로 지정
-    function pickPinnedKeyOnPause() {
-      const keys = getApiKeys();
-      if (keys.length < 2) {
-        pinnedApiKey = null;
-        return;
-      }
-      let candidates = keys.filter((k) => k !== lastPickedApiKey && !isKeyInCooldown(k));
-      if (candidates.length === 0) candidates = keys.filter((k) => k !== lastPickedApiKey);
-      if (candidates.length === 0) candidates = keys;
-      pinnedApiKey = candidates[Math.floor(Math.random() * candidates.length)];
-      console.log("[API Key] 잠시멈춤 키 교체 지정:", pinnedApiKey ? pinnedApiKey.slice(0, 6) + "..." : "none");
-    }
 
+    // v0.1.170 (1/3): 무작위 선택 제거. 기본 키(activeKey = 통역 연결에 쓰는 키)를 우선 쓰고,
+    // 쿨다운(429) 중이거나 이번 요청에서 이미 실패한 키만 건너뜀. 항상 같은 순서로 고르므로 결과가 예측 가능.
     function getNextApiKey(purpose = "general", excludeKeys = []) {
       const keys = getApiKeys();
       if (keys.length === 0) {
-        const fallback = getFallbackKeyFromInput();
-        return fallback;
+        return getFallbackKeyFromInput();
       }
       if (keys.length === 1) {
         lastPickedApiKey = keys[0];
         return keys[0];
       }
-
-      // v0.1.144: 잠시멈춤에서 지정된 키가 있으면 이번 요청 1회에 우선 사용
-      if (pinnedApiKey && keys.includes(pinnedApiKey) && !excludeKeys.includes(pinnedApiKey) && !isKeyInCooldown(pinnedApiKey)) {
-        const usePinned = pinnedApiKey;
-        pinnedApiKey = null;
-        lastPickedApiKey = usePinned;
-        return usePinned;
-      }
-      pinnedApiKey = null;
-
-      // 쿨다운 제외 가용 키 풀 구성
-      const validKeys = keys.filter((k) => !isKeyInCooldown(k));
-      const pool = validKeys.length > 0 ? validKeys : keys;
-
-      // 이번 요청에서 이미 쓴 키 제외 (모두 쓴 경우에는 풀 전체 사용)
-      let candidates = pool.filter((k) => !excludeKeys.includes(k));
-      if (candidates.length === 0) candidates = pool;
-
-      // 직전에 쓴 키는 가능하면 피함
-      const notLast = candidates.filter((k) => k !== lastPickedApiKey);
-      if (notLast.length > 0) candidates = notLast;
-
-      // 무작위 선택
-      const selected = candidates[Math.floor(Math.random() * candidates.length)];
-      lastPickedApiKey = selected;
-      return selected;
+      const notExcluded = keys.filter((k) => !excludeKeys.includes(k));
+      const base = notExcluded.length > 0 ? notExcluded : keys;
+      const usable = base.filter((k) => !isKeyInCooldown(k));
+      const pool = usable.length > 0 ? usable : base;
+      // 기본 키가 사용 가능하면 항상 기본 키, 아니면 목록 순서대로 첫 번째 사용 가능 키
+      const picked = (activeKey && pool.includes(activeKey)) ? activeKey : pool[0];
+      lastPickedApiKey = picked;
+      return picked;
     }
 
     async function fetchWithKeyFailover(urlBuilder, options = {}, maxRetries = 0) {
@@ -6697,8 +6674,8 @@ ${transcript}`;
             lastError = new Error("API 키 할당량 초과 (HTTP 429)");
             continue;
           }
-          if (res.status === 400 || res.status === 401 || res.status === 403) {
-            // 키 자체 오류: 10분 제외 후 다음 키
+          // v0.1.170 (1/3): 401/403만 키 자체 오류로 보고 10분 제외. 400은 요청 문제일 수 있어 키를 막지 않고 그대로 반환
+          if (res.status === 401 || res.status === 403) {
             markApiKeyBlocked(key, 600, res.status);
             lastRes = res;
             continue;
