@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 Live Translate HUD v0.1.168</title>
+  <title>Even G2 Live Translate HUD v0.1.169</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,7 +261,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.168</span></h1>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">Even G2 Live Translate <span id="appVersion" class="ml-1 align-middle text-[10px] font-mono font-normal text-slate-400">v0.1.169</span></h1>
         <p class="text-[11px] text-slate-400">640×350 Micro-LED HUD · PC 커스텀 대화면 지원</p>
       </div>
     </div>
@@ -5373,9 +5373,9 @@ ${transcript}`;
 
     function handlePtLongPressStart() {
       if (isR1Holding) return;
-      // v0.1.144: 마이크는 LIVE(통역 중) 상태에서만 활성화. 일시정지로 마이크가 꺼져 있으면 AI 영작 시작하지 않음
-      if (isGlassesMicActive() && !evenAudioActive) {
-        showToast("일시정지 중에는 마이크가 꺼져 있습니다. 이어하기 후 AI 영작을 사용하세요.", "warn");
+      // v0.1.169 (1/3): 이븐 mic은 통역을 한 번이라도 시작해야 AI 영작 가능 (일시정지 상태는 아래에서 LIVE로 전환)
+      if (isGlassesMicActive() && !isRunning) {
+        showToast("실시간 통역을 먼저 시작해 주세요.", "warn");
         return;
       }
       isR1Holding = true;
@@ -5383,9 +5383,18 @@ ${transcript}`;
       ptSpeechPeak = 0;
       ptQaState = { active: true, status: "listening", korean: "", answerText: "" };
 
-      // 통역이 실행 중이었다면 사용자 한국어 발화 충돌 방지를 위해 잠시 일시정지
+      // v0.1.169 (1/3): 일시정지 상태에서 누르면 LIVE로 전환하고 이븐 마이크를 다시 켬 (직접 일시정지 전까지 유지)
+      if (isRunning && isPaused) {
+        isPaused = false;
+        if (isGlassesMicActive() && evenBridge && !evenAudioActive && window.EvenSDK) {
+          evenBridge.audioControl(true, evenAudioSrcEnum())
+            .then(() => { evenAudioActive = true; })
+            .catch((e) => console.warn("PTT 마이크 켜기 실패:", e));
+        }
+      }
+      // 통역이 실행 중이었다면 사용자 한국어 발화 충돌 방지를 위해 잠시 일시정지 (이븐 마이크는 끄지 않음)
       if (isRunning && !isPaused) {
-        pauseCapture(true);
+        pauseCapture(true, true);
       }
 
       // 안경 화면 맨 최상단에 마이크 입력 HUD 즉각 표출
@@ -5779,7 +5788,7 @@ ${transcript}`;
       openWebSocketSessions();
     }
 
-    function pauseCapture(silent = false) {
+    function pauseCapture(silent = false, keepMic = false) {
       if (!isRunning || isPaused) return;
       g2DiagLog("pause", "silent=" + silent);
       isPaused = true;
@@ -5803,7 +5812,8 @@ ${transcript}`;
       resetAudioMeter();
       updateMainButton(true, true);
       // v0.1.144: 사용자 일시정지 시 이븐 안경 마이크를 끔 (배터리 절약). 2탭 예상 답변(silent)은 마이크 유지
-      if (isGlassesMicActive()) stopEvenAudio();
+      // v0.1.169 (1/3): PTT 영작 중 자동 일시정지(keepMic)에서는 이븐 마이크를 끄지 않음
+      if (isGlassesMicActive() && !keepMic) stopEvenAudio();
       // 이븐 mic: 마지막 번역 화면은 유지하고 아래에 "일시정지됨" 상태 줄만 덧붙임
       if (!evenFreeze) {
         setConnectionStatus(`일시정지 중 (${getMicSourceLabel()} 유지)`, "paused");
