@@ -2,7 +2,7 @@
   "edition": "202601",
   "package_id": "com.personal.livetranslate",
   "name": "LiveTranslate",
-  "version": "0.1.172",
+  "version": "0.1.173",
   "description": "Personal Live Translate HUD for Even G2",
   "entrypoint": "index.html",
   "min_sdk_version": "0.1.6",
