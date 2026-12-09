@@ -1,8 +1,27 @@
 {
-  "name": "Even G2 English Coach",
-  "version": "1.1.56",
-  "description": "Smart small-talk coach with Non-Intrusive Bottom Overlay AI Q&A on Even Realities G2 glasses",
+  "edition": "202601",
+  "package_id": "com.personal.livetranslate",
+  "name": "LiveTranslate",
+  "version": "0.1.184",
+  "description": "Personal Live Translate HUD for Even G2",
+  "entrypoint": "index.html",
+  "min_sdk_version": "0.1.6",
+  "supported_languages": [
+    "ko",
+    "en"
+  ],
   "permissions": [
-    "g2-microphone"
+    {
+      "name": "g2-microphone",
+      "desc": "Capture voice input from Even G2 glasses microphone for real-time translation"
+    },
+    {
+      "name": "phone-microphone",
+      "desc": "Capture voice input from smartphone or device microphone"
+    },
+    {
+      "name": "network",
+      "desc": "Connect to Gemini Live and translation API endpoints"
+    }
   ]
 }
