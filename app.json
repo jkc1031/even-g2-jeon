@@ -1,7 +1,7 @@
 {
-  "name": "Even G2 Stanford Word Coach",
-  "version": "1.1.55",
-  "description": "v1.1.55: 복사한 단어를 직접 붙여넣기 칸 안내 및 입력칸 확대 | 예문 목록 저장 버튼 제거, 수준 선택(초급/중급/고급)을 그 자리로 이동, '문장생성' 한 번 클릭으로 생성 후 커스텀 리스트 자동 저장 | v1.1.52: 업로드 UI 간소화 - 파일 고르기 맨 위 배치, '단어·숙어로 문장 만들기' 한 번 클릭으로 목록 인식 후 바로 생성, 하단 '단어 목록 확인하기' 버튼 제거 | v1.1.51: 문장 생성 끊어읽기를 의미 덩어리(2~4단어) 기준으로 변경, 청크당 평균 2단어 미만이면 탈락 후 재요청. v1.1.48: 단어·숙어 목록 → 문장 생성(초급/중급/고급, 예문 2개 + 해설) 자동 생성, 길이·슬래시·단어 포함 검증 후 커스텀 리스트 저장 + txt 다운로드 | v1.1.47: 백틱(`)·별표(**) 마크다운 기호를 화면/안경 표시 전 자동 제거 | v1.1.46: 해설 라벨(단어/숙어/문법) 제거, 구분선 ___ 아래 해설 내용만 표시 | v1.1.45: 카드 표시 순서 정리 (문장 2개 -> --- -> 해설: 단어/숙어/문법 한 번만 표시, 해설 줄 합치기) | v1.1.44: 줄바꿈 없이 합쳐진 업로드도 단어 1개=카드 1개로 분리, 저장된 목록 자동 재분할, 헤더 개수 검증 알림 | v1.1.41: 안경 연결 상태 표시, 연결 전 화면 보관 후 자동 전송, 업로드 직후 강제 전송, 전송 실패 원인 표시 | Custom lists per uploaded file, plus review (⭐) and pass (✅) lists with move-back; English example chunk reading (slash) and normalized saved-word keys; 복습함/패스함 resume position; 복습함/패스함 전체 초기화 button (confirm, clears that list and its resume position); 음성출력(MacroDroid TTS, 기본 OFF, 카드당 영어 예문 2개, 카드가 나타나면 바로 읽음); v1.1.39: 리스트 선택을 직접 만든 목록으로 교체(Even App 내 펼침 문제), 파일 고르기 버튼+파일명 표시 | v1.1.38: 목록 펼침 중 갱신 방지, 커스텀 리스트 🗑 삭제(복습·패스 유지) | 1.1.17: 버튼 배치 정리(다음 전체 폭, 복습/패스/초기화/음성 2열), 짧은 라벨 | v1.1.26: 안경 한 줄 65칸 줄바꿈(navi 방식, 단어 단위).",
+  "name": "Even G2 English Coach",
+  "version": "1.1.65",
+  "description": "Smart small-talk coach with Non-Intrusive Bottom Overlay AI Q&A on Even Realities G2 glasses",
   "permissions": [
     "g2-microphone"
   ]
