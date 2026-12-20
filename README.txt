@@ -1,245 +1,172 @@
-Even G2 Live Translate HUD v0.1.189
+Even G2 Stanford Word Coach v1.1.55
+- Each uploaded file is added as its own custom list, named after the file (e.g. 옥스포트3000_(1~100), 옥스포트3000_(101~200))
+- Uploading another file keeps the existing lists
+- Re-uploading a file with the same list name replaces that list (no duplicates)
+- Numbers written in the file are kept (#101 stays #101)
+- Word headers are detected as "N. word [pos]" (real files) or "#N word [pos]"; example sentences are not split
+- ⭐ 복습함 / ✅ 패스함 are selectable lists in the dropdown with item counts
+- In 복습함: R1 2-tap = remove from review. In 패스함: R1 Long Press = remove from pass (move back to learning)
+- R1 1-tap: Next | R1 2-tap: Review (⭐) | R1 Long Press: Pass (✅)  [chips: 1탭 다음 · 2탭 복습 · 길게 패스]
+- Multi-API key pool support
 
-v0.1.189:
-- 입력 언어 목록에 영어, 일본어, 중국어(간체) 3개 추가. 기존 AUTO 항목은 그대로 유지.
-- 입력 라벨 '원문 (자동)'을 '원문 (AUTO)'로 되돌림.
-- 안경 헤더의 'AUTO' -> '자동' 표기는 유지.
-- 이번 버전 실기기 검증 전.
+[Change history]
+- v1.1.55: 복사한 단어를 직접 붙여넣는 입력칸을 파일 첨부 아래에 안내 문구와 함께 명확히 표시, 입력칸 확대.
+- v1.1.54: 문장생성 버튼을 초급/중급/고급 수준 선택 줄 오른쪽으로 이동 (하단 독립 버튼 제거).
+- v1.1.53: 예문 목록 저장 버튼 제거, 수준 선택(초급/중급/고급)을 그 자리로 이동. '문장생성' 버튼 한 번 클릭으로 목록 인식 -> 문장 생성 -> 커스텀 리스트 자동 저장. 생성 버튼이 숨겨져 문장이 안 만들어지던 문제 수정.
+- v1.1.52: 커스텀 업로드 UI 간소화. 파일 고르기 버튼을 업로드 영역 맨 위로 이동. '✨ 단어·숙어로 문장 만들기'를 누르면 목록 인식 후 바로 문장 생성(중간 '문장 생성 시작' 단계 제거). 문장 만들기 모드에서 하단 '단어 목록 확인하기' 버튼 숨김 (예문 목록 저장 모드의 저장 버튼은 유지).
+- v1.1.51: 문장 생성 끊어읽기 개선. 영어·한글 청크를 의미 덩어리(2~4단어, 명사구·전치사구·동사구) 기준으로 나누도록 프롬프트 변경. 검증 추가: 청크당 평균 2단어 미만이면 '청크 과다 분할' 사유를 붙여 재요청.
+- v1.1.50: 문장 생성 실패 원인 수정. 탈락 문장만 사유(단어 수, 슬래시 불일치)를 붙여 최대 2회 재요청. 단어 수 자가 점검 문구 추가. 실패 알림에 수준과 목표 단어 수, 실제 사유 표시, API 안내는 API 오류일 때만 표시. 안내 문구와 리스트 이름 예시에서 옥스포드 관련 표현 제거.
+- v1.1.50: '단어·숙어로 문장 만들기' 버튼 무반응 버그 수정. 951행의 너무 이른 renderUploadMode() 호출이 선언 전 변수(TDZ) 오류를 일으켜 이벤트 등록이 멈추던 문제를 해결. 호출을 이벤트 등록 뒤로 이동.
+v1.1.48
+- 단어·숙어 목록 문장 생성 모드 추가: 초급(10~13단어) / 중급(14~17단어) / 고급(18~22단어) 선택
+- 단어 10개씩 묶어 Gemini 호출, 빠진 단어는 재요청, 여러 API 키 순환 사용
+- 생성 결과 검증: 문장 2개, 길이 범위, 슬래시 개수(영/한 일치), 단어 포함 여부, 금지 기호
+- 검증 실패 항목은 1개씩 재확인 후 여전히 실패하면 제외하고 실패 목록 표시
+- 표준 형식(■ 번호 단어 [품사] : 뜻 / [발음], 1./2. 문장, 해설 단어/숙어/문법)으로 조립
+- 커스텀 리스트 저장 + txt 파일 자동 다운로드 (리스트 이름: 원본이름 · 문장(수준))
+v1.1.47
+- 마크다운 기호 자동 제거: 백틱(`)과 별표(**, *)가 화면과 안경에 그대로 보이던 문제 해결
+- 웹 HUD 카드 표시와 안경 전송이 같은 정리 단계(cleanMarkdown)를 거침
+- 저장된 목록 원본은 바꾸지 않고 표시할 때만 정리 (기존 목록 그대로 사용 가능)
 
-v0.1.188:
-- 안경 상단 헤더와 웹 HUD의 입력 언어 표기 'AUTO'를 '자동'으로 변경.
-- 입력 언어 라벨 '원문 (AUTO)'를 '원문 (자동)'으로 변경.
-- 이번 버전 실기기 검증 전.
+v1.1.46
+- 해설 라벨(단어:/숙어:/문법:) 제거, 해설 내용만 표시
+- 구분선 "---"를 "___"로 변경: 문장 2개 -> ___ -> 해설: -> 해설 내용(단어/숙어/문법 순서는 유지, 라벨만 없음)
 
-v0.1.187:
-- 안경 화면 한 줄 글자 수를 40자 -> 65자로 변경 (G2_CHARS_PER_LINE 상수).
-- 65자가 안경 화면 폭을 넘치면 줄이 잘릴 수 있음. 실기기 확인 후 값 조정 필요.
-- 이번 버전 실기기 검증 전.
+v1.1.45
+- 카드 표시 순서 정리: 헤더 -> 1·2번 문장(영어/한글) -> --- -> 해설: -> 단어/숙어/문법
+- 해설 블록이 문장마다 나뉘어 있어도 같은 종류끼리 모아 한 번만 표시 (해설 : 띄어쓰기 형식도 인식)
+- 저장된 원본 텍스트는 바꾸지 않고, 화면·안경 표시할 때만 정리 (기존 목록 그대로 사용 가능)
+- 안경 전송 길이는 카드당 최대 720자로 확인 (1000자 제한 이내)
 
-v0.1.186:
-- AI 예상 답변 실행 시 화면에 뜨던 'AI 답변 디버그 로그' 패널 표시 중단. 로그는 콘솔에만 기록.
-- 이번 버전 실기기 검증 전.
+v1.1.44
+- 업로드 파서를 공통 함수(splitWordBlocks)로 통합. 줄바꿈이 빠져 한 줄로 합쳐진 텍스트도 "■ 번호 단어 [품사]"마다 카드 1개로 분리 (1/1, ■51+■52 한 카드 문제 수정)
+- 이미 저장된 목록은 앱 로드 시 자동 재분할 (재업로드 불필요)
+- 업로드 시 파일의 헤더 개수와 나뉜 카드 수가 다르면 경고 알림 표시
 
-v0.1.185:
-- PC R1 링 터치 시뮬레이터에서 'AI 영작' 버튼 제거 (화면 표시만 제거). 실제 R1 링 꾹 누르기 기능은 그대로 유지.
-- '예상 답변 개수' 선택 칸을 설정 패널 하단에서 R1 시뮬레이터의 '예상답변' 버튼 옆으로 이동 (답변 갯수). 저장/적용 방식은 동일.
-- 이번 버전 실기기 검증 전.
+v1.1.43
+- 진행 표시를 패스 후 남은 개수가 아닌 목록 전체 기준으로 변경 (예: #51 (1/50))
+- 업로드 카드 나누기 보강: 번호 + 영어 단어 + [품사] 또는 : 뜻 형태의 헤더 줄이 나올 때마다 새 카드로 나눔 (한 카드에 단어가 섞이는 문제 대응)
 
-v0.1.184:
-- 설정 패널에 '예상 답변 개수' 항목 추가 (2~8개 선택, 기본 3개). 선택값은 기기에 저장.
-- AI 요청 개수, 화면 표시 개수, 안경 표시 개수 모두 선택값을 따르도록 변경.
-- 8개 선택 시 안경 화면 글자가 넘칠 수 있음. 실기기 확인 필요.
-- 이번 버전 실기기 검증 전.
+v1.1.42
+- 안경 전송 타임아웃을 2.5초에서 8초로 늘림 (타임아웃은 실패로 바로 단정하지 않고 다음 방식 시도)
+- 전송 순서: 업그레이드(textContainerUpgrade) -> 재구성(rebuildPageContainer) -> 페이지갱신(updatePageContainer)
+- 상태 줄에 성공한 방식, 응답 시간, 응답값 표시 (진단용)
+- 안경 전송 전 제어문자/이모지/폭 없는 문자 제거, 1000자 초과 시 잘라서 전송
 
-v0.1.183:
-- AI 예상 답변을 2개 -> 4개로 변경 (웹 화면, 안경 화면 모두).
-- 프롬프트: 질문 답변 4개(뜻이 서로 다르게), 맞장구/인사 4개 요청. 중복 제외 요청도 4개.
-- 안경 화면 표시 개수 3개 -> 4개. 안경 글자 수가 많아져 넘칠 수 있으니 실기기 확인 필요.
-- 이번 버전 실기기 검증 전.
+v1.1.41
+- 스마트폰 화면에 "👓 안경 상태" 줄 추가: 연결됨 / 연결 시도 중 / 연결 실패 / 전송 완료 시각 / 전송 실패 사유 표시
+- 안경 연결 전에 들어온 화면 내용은 버리지 않고 보관했다가, 연결되면 바로 안경에 전송
+- 페이지 로드 후 안경 연결을 최대 10회(3초 간격) 재시도
+- 단어장 업로드 직후 안경 화면을 강제로 새 내용으로 교체 (기존 "Word Coach 준비 완료" 고정 문제 대응)
+- 안경이 전송을 거부(응답 false)한 경우도 실패로 기록
 
-v0.1.182:
-- AI 예상 답변이 감탄만 하지 않고, 상대가 말한 대상이나 이유를 넣도록 프롬프트 수정.
-  예) "와 헤어지면 너무 잔인하다" -> "Oh no, breaking up is so cruel." 형태.
-- 답변 길이 제한 12단어 -> 15단어로 완화. 쉬운 단어 원칙은 유지.
-- 이번 버전 실기기 검증 전.
+v1.1.40
+- 업로드 파일 형식 추가: '■ 번호 단어 [품사] : 뜻 / [발음]' 제목 줄을 단어 시작 줄로 인식 (예: ■ 51 advertising [명] ...)
+- 제목 줄 뒤에 붙은 예문(■ 79 airline ... [에어라인] 1. The ...)은 다음 줄로 분리
+- 화면 표시는 ■ 기호를 그대로 유지, 단어 이름 비교(현재 단어 추출)에서만 ■ 제외
+- 학습 리스트 버튼에 선택된 리스트 이름과 개수를 항상 표시
+- 단어 이름 추출에서 '#301. board'의 '.'이 섞이던 문제 수정
+- 옥스포트3000_(051~100) 파일: 50개 단어 인식 확인
 
-v0.1.181:
-- AI 예상 답변 엔진 선택 항목을 Gemini 3.5 Flash-Lite(기본·빠름)와 Gemini 3.5 Flash(정확도 우선)로 정리. 기존 3.6 Flash 항목은 제거.
-- 선택값은 기기에 저장되어 다음 실행에도 유지.
-- 이번 버전 실기기 검증 전.
+v1.1.39
+- 학습 리스트 선택을 네이티브 콤보박스 대신 📚 버튼 + 직접 만든 목록으로 교체(Even App 안에서 펼쳐지지 않던 문제 대응). 항목 선택 시 기존 리스트 전환 로직 그대로 실행.
+- 목록 펼침 중에는 내용 갱신을 미루고, 바깥을 누르면 닫힘.
+- 파일 업로드: "📂 파일 고르기" 버튼으로 바꾸고, 선택한 파일명과 크기를 표시. 직접 붙여넣기 칸은 그대로 유지.
 
-v0.1.180:
-- 응답은 정상(200)인데 중복 제외 후 답변이 0개가 되어 "새 답변 없음"으로 실패하던 문제 수정. 이 경우 받은 답변을 그대로 표시.
-- 디버그 로그에 "응답 옵션: 원본 N개 → 중복 제외 후 M개" 줄 추가.
-- 이번 버전 실기기 검증 전.
+v1.1.38
+- 학습 리스트 드롭다운이 펼쳐진 상태에서 내용이 비워지던 문제 수정. 목록이 펼쳐져 있으면 갱신을 미루고, 내용이 같으면 다시 만들지 않음.
+- 선택한 커스텀 리스트를 삭제하는 🗑 삭제 버튼 추가(커스텀 리스트 선택 시에만 표시, 확인창 후 삭제).
+- 삭제 시 해당 리스트의 진행 위치만 지움. 복습(⭐)·패스(✅) 단어와 진행 위치는 그대로 유지.
+- 남은 커스텀 리스트 중 첫 번째를 자동 선택, 없으면 복습 목록으로 이동.
 
-v0.1.179:
-- HTTP 400(Request contains an invalid argument) 발생 시 responseSchema와 thinkingConfig를 빼고 1회 재요청 (실기기 로그에서 두 키 모두 400 후 실패).
-- 400 발생 시 디버그 로그에 Google 오류 문구 표시.
-- 이번 버전 실기기 검증 전.
+v1.1.37
+- 단어 예문 100개(1~100번, 200문장)를 구문 단위로 다시 끊고, 영어와 한글 직독직해 덩어리 개수를 1:1로 맞춤.
+- 데이터(words_data.json)의 advanced/supreme 영어 문장에 슬래시(/) 구문 끊기 반영, 한글 해석과 같은 개수로 매칭.
+- 화면 코드 변경 없음(버전 번호만 갱신). 구문 끊기 데이터는 words_data.json에 반영.
 
-v0.1.178:
-- 예상 답변 2개 고정 (기존 3개 -> 2개), 형식: 쉬운 영어 + 해요체 한글 번역.
-- 최근 5문장 문맥 사용 (질문/듣기/인사 판단 규칙 명시).
-- 응답 JSON 스키마 강제 (type, target, intent_ko, options[en, ko]).
-- 요청 1개 기본 발사, 4초 내 응답 없거나 빠른 실패 시에만 다른 키로 추가 요청 (먼저 온 답 사용, 나머지 중단). 기존 1차+추가 동시 요청 방식은 변경.
-- 요청마다 API 키 순환 (쿨다운/사용 중 키 제외), thinkingBudget 0 (미지원 시 자동 재시도).
-- 이번 버전 실기기 검증 전.
+v1.1.36
+- 반전 모드에서도 괄호 안 영어 문장에 구문 슬래시(/) 끊어 읽기를 적용.
 
-v0.1.177:
-- 배경 미리 요청(프리페치) 및 캐시 로직 완전 제거.
-- 예상 답변 문맥을 최근 5문장으로 확장.
-- API 키 교체: 요청마다 키 순환, 쿨다운/사용 중 키 제외.
+v1.1.35
+- 예문 순서 반전 기능 추가: 상단 🔁 버튼으로 '영어 먼저'와 '한글 직독직해 먼저'를 전환합니다.
+- 반전 모드: 한글 직독직해 줄이 먼저, 영어 원문이 괄호 안에 뒤따릅니다. (데이터의 한글 해석은 이미 슬래시로 끊겨 있어 그대로 사용)
+- 선택한 순서는 저장되어 앱을 다시 열어도 유지됩니다. 웹 카드와 안경 화면에 같이 적용됩니다.
 
-v0.1.176:
-- 백그라운드 미리 만들기 기능 완전 삭제 (상대방 말 확정 시 미리 요청하던 기능 제거, 부하 감소).
-- 미리 만들기 캐시 분기 삭제. R1 더블탭은 항상 요청 1차+추가를 동시에 보냄.
-- API 키 선택 방식 변경: 예상 답변 요청마다 키를 순서대로 바꿔 사용 (쿨다운 중이거나 사용 중인 키는 건너뜀).
-- 응답 시간 기반 키 정렬 제거 (단순 순환).
-- 디버그 로그 패널은 안정화될 때까지 유지.
+v1.1.34
+- 안경 화면: IPA 발음기호 대신 한글 발음 표시 (예: [엑티비티]). 이븐 G2 글꼴이 IPA를 그리지 못하기 때문입니다.
+- 100단어 한글 발음 표 추가 (KO_PRON). 표에 없는 단어는 기존 방식(v1.1.33)으로 표시합니다.
+- 웹 카드의 사전 발음기호는 그대로 유지합니다.
 
-v0.1.175:
-- AI 예상 답변: 키 분산 강화. 키별 응답 시간을 기록해 빠른 키 상위 후보 중 랜덤 선택 (한 키에 몰리지 않음).
-- 503(서버 혼잡) 응답은 해당 키를 10초만 쉬게 하고 다음 키로 즉시 재시도 (기존 토스트 없음).
-- 백그라운드 미리 만들기: 상대방 문장이 멈추고 1.2초 뒤 다음 답변 3개를 미리 준비 (키 랜덤). 같은 문맥은 한 번만 요청.
-- R1 더블탭: 미리 만든 답이 있으면 바로 표시 (디버그 로그 '캐시 사용'). 준비 중이면 끝날 때까지 기다림. 부족하면 추가 요청 1회만.
-- 캐시 없을 때만 1차와 추가 요청을 동시에 보냄.
-- 중복 제외 목록은 최근 6개만 사용 (기존 15개에서 축소).
-- 요청 시간 상한: 기존 10초 고정 -> 전체 남은 시간(최대 15초)까지 사용.
-- 닫힘 원인 추적: 답변 창이 닫힐 때 호출 경로를 디버그 로그에 기록 (6초 중단 원인 확인용).
-- 디버그 로그 패널은 안정화될 때까지 유지.
+v1.1.33
+- Glasses display: IPA pronunciation symbols that the G2 font cannot draw were disappearing (e.g. [əˈkwaɪər] showed as [kwa r]).
+- Inside [ ] only, IPA is converted to easy English spelling before sending to the glasses (e.g. [uh-kwaier], [uh-kraws]). Web card is unchanged.
+- Stress marks become hyphens between syllables; ordinary English words are never changed.
+v1.1.32
+- Listening (long press) status line now shows a live volume meter: "🎙 듣는 중 (손을 떼면 전송) ||||...." (8 cells).
+- Level = RMS of each mic PCM chunk x4 (same method as the English coach app), decays 0.85 per 150ms.
+- Glasses status line refreshes every 400ms while listening only; meter stops on release.
+v1.1.31
+- Long press (listening/thinking): the card title line is replaced by the status line ("🎙 듣는 중 (손을 떼면 전송)" / "🤔 답변 만드는 중..."). The card body is shown in full below it.
+- Returning to the original card (long press on an answer page) shows the title line again.
+v1.1.30
+- Long press (listening/thinking): the status line is shown at the top, followed by the full original card. The 5-line limit was removed.
+- Cleanup: removed the VOICE_CARD_LINES constant and the separator line.
+v1.1.29
+- Answer pages: 1탭 next page (last page wraps to first), 2탭 previous page (first page wraps to last).
+- Long press on an answer page returns to the original card (no new question from the answer page). Ask a new question from the card.
+- Answer page size changed from 6 to 10 lines (plus one header line). Header: 1탭 다음 · 2탭 이전 · 길게 원문.
+v1.1.27
+- R1 ring: 1탭 next card, 2탭 previous card (first card wraps to last). ⭐ review and ✅ pass are phone (web button) only.
+- R1 long press: glasses mic opens while held, release sends the question to Gemini (audio WAV). Answer uses the current card if related, otherwise general English knowledge.
+- Voice states on glasses: listening / thinking / answered. Long answers split into pages (6 lines each); 1탭 next page, 2탭 previous page or back to card.
+- Web: 🎙 길게 질문 button = press once to start listening, press again to send.
+- Note: R1 event codes follow the study app; confirm on the real device.
+v1.1.26
+- Glasses text wrapped at 65 columns per line (navi app method: ASCII 1, non-ASCII 2, word-aware break). Web card unchanged.
+v1.1.25
+- Restored top title line and R1 hint line (web HUD and glasses title)
+- Hid "- 어원/팁" line on card (display only)
+v1.1.24
+- Removed top title line (list/number/progress) and R1 hint line on web HUD and glasses
+- Card: "#N word [pos]" + "- 뜻 / 발음:" merged into one line "#N word [pos] : meaning / [pron]" (display only; stored data unchanged)
+v1.1.23
+- Review/pass: 1-second toast at bottom of phone screen (no confirm), glasses notice kept on next card
+v1.1.22
+- R1 2탭 (review) and long press (pass): phone alert popups removed; a short notice is shown at top of the next glasses card and moves on immediately
+v1.1.21
+- Glasses: normal card text sent in full, no page split (same as English coach original text). Page split removed.
+- R1 mapping restored: 1탭 next word, 2탭 review add, long press pass
+v1.1.20
+- Glasses: full card text split into pages (max 200 chars), [n/m] shown
+- R1 1탭: next page of same card, then next word. 2탭: previous page, then review add (first page)
+v1.1.19
+- Glasses text: removed 6-line / 260-char limit; full card (title + all lines) is sent
+v1.1.18
+- Added Even G2 glasses SDK connection (same method as g2-english-coach): waitForEvenAppBridge, startup page, textContainerUpgrade (150ms throttle, 2.5s timeout)
+- Glasses screen now updates on every card change (title + card text, max 260 chars, 6 lines)
+- R1 ring events connected: 1탭 next, 2탭 review add, long press pass (same functions as the web buttons)
+- Mobile: 커스텀 리스트 저장하기 button is full width and 44px tall; textarea resize only vertical
+- Browser-only use shows no glasses (expected). Real glasses output needs checking in the Even App.
+v1.1.17
+- 버튼 배치 정리: 다음(전체 폭) 아래 2열에 복습/패스/초기화/음성. 라벨을 짧게 (다음, ⭐ 복습, ✅ 패스, 🗑 초기화, 🔊 음성 ON/OFF, ↩️ 복습 해제, ↩️ 패스 해제).
+- 상단 R1 칩 문구 간결화 (1탭 다음 · 2탭 복습 · 길게 패스).
+- 복습함/패스함 전체 초기화 버튼은 각 목록에서 동일하게 표시 (기능 변경 없음).
+- R1 매핑, 음성출력 동작, 청크 규칙은 변경 없음.
+v1.1.16
+- 영어 예문과 한글 해석 줄 모두 슬래시 청크 표시 (슬래시가 없는 한글 해석은 조사 뒤에서 자동 분할, 기존 슬래시는 유지).
+- 헤더, 뜻/발음 줄은 변경 없음. 음성 읽기는 영어 예문만 그대로.
 
-v0.1.174:
-- AI 예상 답변: 1차 요청과 추가 요청을 동시에 보냄 (순서대로 기다리지 않음).
-- 요청마다 API 키를 랜덤으로 고르고, 동시에 나가는 요청끼리는 서로 다른 키를 씀.
-- 전체 대기 한도 12초 -> 15초. 시간 초과 시 사유를 토스트와 디버그 로그에 표시.
-- 중단 신호가 오면 키를 하나씩 돌지 않고 바로 종료.
-- 실패 사유를 '새 답 0개(중복)' 또는 '실패(원인)'으로 표시.
-- 디버그 로그 패널은 안정화될 때까지 유지.
-
-v0.1.173:
-- AI 예상 답변: 단계별 상태 표시 (1차 요청, 추가 요청, 키 전환, 형식 재요청).
-- 12초 전체 상한: 넘으면 기다리지 않고 중단하고 사유 표시. 끝나면 '답변 준비중' 표시 해제.
-- 실패/중단 토스트에 단계와 걸린 시간 표시.
-
-
-v0.1.172:
-- AI 예상 답변: 이미 보여 준 답변은 다시 제시하지 않음 (같은 문장 재표시 경로 제거).
-- 중복 제거 후 3개 미만이면 추가 요청은 최대 1회, 전체 대기 12초 안에서만 수행. 새 답변이 1~2개라도 있으면 바로 표시.
-- 개별 요청 제한 시간 20초 -> 10초로 단축. 긴 대기로 "생성중"이 오래 남는 문제 완화.
-
-v0.1.171:
-- AI 예상 답변 출력 상한을 900에서 1536 토큰으로 늘려 긴 답변이 잘리는 실패를 줄임.
-- 형식 오류 시 빈 응답인지, 종료 사유(finishReason)가 있는지 구분해서 안내하고 원문 앞부분을 콘솔에 기록.
-- 형식 오류 자동 재시도(1회)는 기존 동작을 그대로 유지.
-
-v0.1.170:
-- API 키 선택 안정화: 무작위 키 선택 제거. 기본 키(통역 연결 키)를 우선 쓰고, 429 쿨다운 중이거나 실패한 키만 건너뜀.
-- 1탭 일시정지 때 키를 미리 고르던 로직 제거.
-- 400 오류는 키 차단 대상에서 제외(요청 문제로 안내). 401/403만 10분 차단.
-- 재연결 직전 기본 키가 쿨다운 중이면 다른 살아 있는 키로 전환하고 헤더 키 표시 갱신(전환 시 토스트 표시).
-
-v0.1.169:
-- 일시정지 상태에서 R1 꾹 누르기(AI 영작) 시 LIVE로 자동 전환하고 이븐 마이크를 다시 켬.
-- AI 영작 중 자동 일시정지에서는 이븐 마이크를 끄지 않음 (음성 인식 안 되던 문제 수정).
-- 직접 일시정지(R1 1탭 또는 버튼)할 때만 이븐 마이크를 끔.
-- 이븐 mic에서 통역을 한 번도 시작하지 않았으면 안내 메시지 표시.
-- 영작 후 R1 1탭으로 복귀하면 LIVE 상태 유지.
-
-v0.1.168:
-- R1 2탭 예상 답변 기준 변경: 줄마다 기준 선택 (원문이 영어면 원문, 아니면 번역문).
-- 한국어가 섞인 줄도 AI에 전달 (이전 버전은 한국어 줄 제외).
-- 전체 문맥 파악 후 가장 최근 질문에 답함.
-- 한국어 질문 힌트 추가 (~요?, ~까?, ~니?, 뭐, 언제, 왜 등).
-- 예상 답변은 질문 언어와 상관없이 영어로 작성, 한국어 뜻은 자연스러운 구어체.
-- 화면 최근 6줄 기준, 질문 없으면 공감·호응 3개.
-
-v0.1.167:
-- R1 2탭 예상 답변 기준 변경 (원문 기준).
-- 보내는 문장: 화면에 보이는 영어 원문 최근 6줄 (마지막 줄이 가장 최근).
-- 질문 찾기: 물음표가 있거나 질문 형태(Do, Can, What 등)면 질문으로 봄. 물음표 없어도 질문 형태면 질문으로 봄. 여러 개면 마지막 질문에 답함.
-- 질문이 있으면 그 질문에 맞는 예상 답변 3개.
-- 질문이 없으면 예상 답변 3개 모두 공감 또는 호응 문장 (예: That sounds fun!, Oh, I see., Oh, really?).
-- 예상 답변 한국어 뜻은 자연스러운 구어체 (직독직해 금지, 예상 답변에만 적용).
-- 쉬운 영어, 12단어 이하, JSON 출력, 중복 방지는 그대로.
-
-- v0.1.166: AI 예상 답변 멈춤/문맥 오류 수정. (1) 요청 전체 20초 시간 제한 추가, 시간 초과 시 '응답이 늦어요. 한 번 더 눌러 주세요' 안내 후 '답변 준비중' 해제. (2) 정답 대상 판단 규칙 변경: 마지막 문장이 질문이면 그 문장 우선, 추임새일 때만 앞 1~2문장 확인, 두 문장이 함께 질문이면 함께 고려. 물음표/질문어 힌트를 프롬프트에 추가. (3) 답변 재료는 영어 원문만 사용, 한국어 번역만 남은 문장은 AI에 보내지 않음. 증폭 변경 없음.
-- v0.1.165: AI 예상 답변 '형식 오류' 대응 강화. 최대 출력 길이 500->900 토큰 확대(응답 잘림 방지). parseAiJson에 줄바꿈 정리, 잘린 JSON 자동 닫기 복구 추가. 두 번 모두 실패 시 '한 번 더 눌러 주세요' 안내. 실패 시 AI 원문 앞 300자를 콘솔(console.warn)에 기록. 증폭 변경 없음.
-- v0.1.164: AI 예상 답변 JSON 깨짐 오류 수정. 응답에서 {...}만 안전하게 추출하고 따옴표 누락 등을 복구(parseAiJson). 형식 오류 시 한 번 자동 재요청. 증폭 기능은 변경 없음
-- v0.1.163: 이븐 소리 증폭 배율 선택(1/1.5/2/3/4배) 추가. 안경 마이크 입력에 배율을 곱하고 최대치 넘는 부분은 제한. 기본 1배(끔)
-- v0.1.162: 진단 기능(토스트/목록 아래 줄) 제거. 스마트폰 mic(이븐 SDK) 동작은 v0.1.159와 동일
-- v0.1.161: 진단 결과를 마이크 목록 아래에 계속 표시 (시간 포함)
-- v0.1.160: 스마트폰 mic 시작 시와 장치 변화 때 입력 장치 개수/이름 유무를 진단 토스트로 표시 (동작 변경 없음)
-- v0.1.159: 이븐 앱 안에서 스마트폰 mic을 이븐 SDK(Phone 소스)로 사용하도록 추가. 목록은 '이븐 mic (기본)' / '스마트폰 mic (이븐)'. 오디오는 선택한 소스와 맞는 데이터만 사용. (USB·블루투스 구분은 다음 단계)
-- v0.1.158: 이븐 mic 목록을 스마트폰 API가 준 실제 기기 이름으로 표시 (권한 전에는 '마이크 (권한 필요)'). 저장 방식을 기기 ID 기준으로 변경, 예전 저장값 자동 이전. 선택한 기기 ID로 입력 시작, 기기가 없으면 이븐 mic으로 복귀.
-- v0.1.157: 스마트폰 기본 mic이 목록에 안 보이던 문제 수정 (권한 전 빈 deviceId 항목도 감지). 이븐 mic 항목 이름을 '이븐 mic (기본)'으로 변경.
-- v0.1.156: 이븐 mic 입력 목록을 실제 감지된 기기만 표시하도록 변경 (이븐 mic 항상 표시, 스마트폰 기본/USB/블루투스는 감지 시에만 표시, '연결 안 됨' 문구 삭제). 저장된 입력 기기가 없으면 이븐 mic으로 자동 복귀.
-- v0.1.155: PC 외부 mic 버튼 삭제. 이븐 mic 선택 시 입력 콤보박스 표시 (이븐 mic / 스마트폰 기본 mic / 스마트폰 외장 USB mic / 스마트폰 블루투스 mic). 안경 출력은 동일, 입력만 변경. 안경 헤더 첫 줄에 현재 마이크 표시 (even mic / phone mic / usb mic / bluetooth mic).
-- v0.1.154: 마이크 목록에 기본(내장) 마이크 항목 포함, 권한 전 목록 보완용 새로고침 버튼 추가. 권한 허용 후 목록 자동 갱신.
-- v0.1.153: PC 외부 mic 선택 시 연결된 마이크 목록(폰 내장 / USB 외장 / 블루투스)을 표시하고 고른 기기로 시작. 선택값 저장, 기기 연결 변화 자동 반영, 선택 기기가 없으면 기본 마이크로 대체.
-- v0.1.152: 2탭 예상 답변이 마지막 문장을 무조건 따르지 않도록 개선. 최근 5문장을 AI에 전달하고, AI가 답해야 할 대상 문장(target)을 직접 고르게 함. 추임새("어", "음")는 무시. 웹 및 안경 화면에 "대상: ..." 표시.
-- v0.1.151: 2탭 예상 답변 연속 실행 대응. (1) 생성 중 재탭은 무시 (2) 재요청 시 의도 다양성 지시 + 온도 상향 (3) 재요청도 0개면 중복 제거 없이 표시하고 안내.
-- v0.1.150: 2탭 예상 답변 중복 제거로 0개가 될 때 최근 6개만 제외하고 1회 재요청. 그래도 실패하면 기록을 비우고 "한 번 더 눌러 주세요" 안내 표시.
-- v0.1.149: 2탭 예상 답변 웹 오버레이를 이븐 안경과 같은 형식으로 통일. 상단 [예상답변. 유형] 헤더 표시, 한글은 (괄호)로 표시.
-- v0.1.148: 2탭 예상 답변의 한글 번역을 직독직해에서 자연스러운 구어체 한국어로 변경. 영어 답변/유형 판단/재요청 중복 방지는 그대로 유지.
-- v0.1.147: 2탭 예상 답변을 직전 문단 + 직전 영어 문장 3개 기준으로 개편. AI가 유형(인사/질문/맞장구)을 판단해 답변 3개를 영어와 직독직해 한국어로 제시. 재요청 시 이전 답변과 겹치지 않는 3개 제시. 안경 머리말 [예상답변. 유형], 1~3번 목록. 기존 프롬프트/질문 판별 로직 삭제.
-- v0.1.146: 60초 무활동 초기화를 LIVE/PAUSED 공통 적용. 지운 문장은 일시정지/재개/순서 변경 때 다시 나오지 않음 (새 문장이 생길 때까지 유지). 진단 로그([G2DIAG]) 추가.
-- v0.1.145: 2탭 예상 답변을 마지막 질문/문장 기준으로 재작성 (GREETING/QUESTION 2개, LISTEN 맞장구 1개, 쉬운 단어 10단어 이내). 화면은 최대 2개 표시.
-- v0.1.144: 2탭 예상 답변 중에도 이븐 마이크를 끔 (LIVE 상태에서만 마이크 활성화 원칙 적용).
-- v0.1.143: 마이크는 LIVE 상태에서만 활성화. 일시정지 중 R1 롱프레스 AI 영작은 안내 토스트 후 미시작 (v0.1.142 예외 로직 제거).
-- v0.1.142: 일시정지 중에도 R1 롱프레스 AI 영작 시 이븐 마이크를 잠깐 켜고, 녹음 후 다시 끔.
-- v0.1.141: 일시정지 시 이븐 마이크 끄기, 이어하기 시 마이크 다시 켜기 (2탭 예상 답변은 마이크 유지).
-- v0.1.140: 헤더 시간을 시:분만 표시 (초 제거).
-- v0.1.139: 헤더 배터리 표시를 BAT 39% 형식으로 변경.
-- v0.1.138: 배터리 값 탐색 강화(중첩 구조 대응), 60초마다 재조회, 원본 응답을 콘솔 [G2 battery]로 기록.
-- v0.1.137: 헤더 시간 앞에 요일(영문 3자리), 시각 뒤에 안경 배터리 잔량 표시.
-- v0.1.136: 헤더 시간을 경과 시간에서 24시간제 현재 시각(HH:MM:SS)으로 변경. 모든 헤더 적용.
-- v0.1.135: LIVE 중 자막 업데이트가 60초 없으면 안경 본문 clear (헤더만 유지).
-- v0.1.134: 안경 화면을 헤더(위)+본문(아래) 두 컨테이너로 분리. 헤더만 바뀔 때 본문 깜빡임 없이 갱신.
-- v0.1.133: 2탭 및 PTT 대기 헤더 Working... -> 답변 준비중 변경.
-- v0.1.132: 1탭 일시정지 헤더는 PAUSED, 2탭 예상 답변 대기 헤더만 Working... 으로 분리.
-- v0.1.131: 1탭 350ms 보류 로직 제거. 이븐 G2 기본 1탭/2탭 동작 사용.
-- v0.1.130: R1 손을 뗀 뒤 분석 중 화면을 Working... | 언어 | 경과시간 헤더 형식으로 표시.
-- v0.1.129: R1 길게 누름(PTT) 입력 화면 상단을 LISTENING | 언어 | 경과시간 | 볼륨 헤더로 변경.
-- v0.1.128: 안경 헤더 일시정지 문구를 Working... 으로 변경.
-- v0.1.127: 안경 헤더의 PAUSED 문구를 Waiting... 으로 변경.
-- v0.1.126: R1 2탭 때 먼저 실행되던 1탭(PAUSED 화면) 제거. 1탭을 350ms 보류 후 실행, 2탭이 오면 1탭 취소.
-- v0.1.125: PAUSED 상태 이어하기 시 "실시간 통역 대기 중" 임시 문구 제거. R1 2탭 예상 답변 때 PAUSED 화면 먼저 띄우지 않음.
-- v0.1.124: R1 영작 시 한국어 음성 판별 추가. 영어 등 다른 언어면 영작 결과를 만들지 않음.
-- v0.1.123: 결과 전 임시 페이지 제거 (R1 손 뗀 뒤 AI..., 예상 답변 로딩, 안경 요약 로딩). 결과가 올 때까지 화면 유지.
-- v0.1.122: R1 손 뗀 뒤 로딩 중에는 헤더 AI... 한 줄만 표시 (기존 자막 숨김).
-- v0.1.121: 헤더 상태 칸 공용화. AI..., NO VOICE, NO KEY, ERROR를 헤더에 표시. 임시 로딩/오류 페이지 제거(본문 안내는 유지).
-- v0.1.120: 0.5초 안팎으로 잠깐 떴다 사라지던 임시 페이지(듣는 중..., 상대방의 음성을 듣고 있습니다...) 제거.
-- v0.1.119: R1 1탭 잠시멈춤 시 직전과 다른 API 키를 랜덤 지정, 다음 요청 1회에 사용.
-- v0.1.118: 보조 자막 OFF 시 안경에 번역문만 표시(원문 괄호 제거). R1 롱프레스 AI 영작은 영어 번역 1문장 + 한국어 원문 1줄로 변경.
-- v0.1.117: R1 롱프레스 AI 영작을 1문장(한국어 발화의 자연스러운 영어 문장 + 한글 번역 1줄)으로 축소. 유사 표현 제거.
-- v0.1.115: 안경 자막을 v0.1.109 실시간 방식으로 전체 복원 (보조 자막 ON/OFF 모두 중간 결과 포함 실시간, 최근 5줄). 1문장 고정/빠른 2문장 모드 제거.
-- v0.1.109: 안경 헤더를 [상태 | 번역 언어 | 경과 시간 | 마이크 막대 5칸]으로 간소화 (MIC 이름, 시계 제거).
-- v0.1.108: 일시정지 표시를 하단 [일시정지됨] 줄에서 상단 헤더(LIVE 자리)의 PAUSED로 이동.
-- v0.1.107: 안경 자막을 최신 5줄로 변경(헤더 1줄 + 자막 5줄).
-- v0.1.106: 안경 자막 표시 변경(1번 위=번역문, 2번 아래=원문 괄호). 순서 반전 버튼으로 위/아래 맞바꿈(화면의 지난 줄도 함께 반영). 양방향(Bidi) 번역 로직 전면 제거.
-- v0.1.105: 안경 자막을 최신 6줄로 변경(헤더 1줄 + 자막 6줄).
-- v0.1.104: 안경 자막을 최신 5줄로 변경(헤더 1줄 + 자막 5줄).
-- v0.1.103: 안경 자막을 최신 7줄로 변경(헤더 1줄 + 자막 7줄).
-- v0.1.102: 안경 자막 최신 8줄(헤더 1줄 + 자막 8줄). 상단 마이크 막대를 dB 기준 0~8칸으로 변경(조용함 0칸, 작은 소리 2~3칸, 보통 4~6칸, 큰 소리 7~8칸), 감쇠 완만하게 조정.
-- v0.1.101: 안경 자막을 최신 9줄만 표시(스크롤에 최신 문장이 가려지지 않게). 줄 폭은 글자 종류별 폭 기준(한글 1, 영문 0.5)으로 계산.
-- v0.1.100: 안경 자막 40자/줄 강제 줄바꿈 및 줄 수 제한 제거. 전체 텍스트를 보내고 줄바꿈은 안경 화면에 맡겨 한글·영문 모두 오른쪽 끝까지 사용.
-- v0.1.99: 이븐 mic 안경 자막을 번역문만 표시(순서 반전 시 원문이 나오던 문제 수정). 이븐 세션 오디오 샘플레이트를 16kHz로 고정(PC 세션 값 잔존 방지). 마이크 막대(안경 상단·PTT)를 RMS 기준으로 바꿔 말할 때 움직이도록 수정.
-- v0.1.98: PC 내부/외부 mic 탭 선택 시 자동 적용값 변경 (음성 전처리 ON, 문장 보정 ON, 무음 기준선 2%, PC 안정 표시 ON, 문단 묶기, 자동 TXT 저장 ON, 요약 보기 ON). 부드러운 출력·HUD 상하단 바·PC 안정 표시를 실제 동작에 연결. 처음 실행·기본값 초기화도 동일 값 적용
-- v0.1.97: 기본 마이크 이븐 mic, 기본 설정을 지정 이미지 값으로 변경 (음성 전처리 OFF, 문장 보정 OFF, 무음 기준선 1%, 1번 자막 22px, 분할없음, 문장별, 밝기 101%, 이전 10줄, 보조 자막 OFF, 커서 OFF, 상·하단 바 OFF, 자동 TXT 저장 OFF, 요약 보기 OFF, PC 안정 표시 OFF). PC 내부/외부 mic 자동 적용값도 동일하게 맞춤
-- v0.1.96: PC 외부/내부 mic 선택 시 설정 기본값 자동 적용 (음성 전처리 ON, 문장 보정 ON, 이븐 소리 자동제어 OFF, 무음 기준선 3%, 분할없음, 보조 자막 OFF, 문단 묶기 3.5초, Micro-LED 140%, 이전 6줄, 1번 자막 22px, 부드러운 출력 ON, 커서 OFF, 상·하단 바 ON, 자동 TXT 저장 ON, 요약 보기 ON). 이븐 mic는 변경 없음
-- v0.1.95: 안경 맨 윗줄에 PC 헤더와 같은 정보 + 마이크 입력 막대(8칸) 표시 (줄바꿈은 안경 처리, 실기기 확인 필요)
-- v0.1.94: 언어(원문) 목록을 AUTO만 남김 / 분할없음 + 보조 자막 ON일 때 보조 자막을 ( ) 로 표시 (웹·안경 공통)
-- 문장 보정: 과잉 보정 방지 규칙 추가 (정상 문장은 변경 금지)
-- 문장 보정: 보정 지시문에 STT 오류 예시 3개 추가 (정확도 향상)
-- 문장 보정 ON 시 번역 문맥을 최근 3문장에서 5문장으로 확대
-
-Even G2 Live Translate v0.1.51
-- R1 이벤트 코드 정리: 화면 진입/이탈/시스템 이벤트(FOREGROUND 등)를 R1 입력으로 오인하지 않도록 명시적 무시
-- R1 롱프레스 시작/뗌: SDK 상수(LONG_PRESS_START/RELEASE)가 있으면 우선 사용, 숫자 4는 레거시 폴백에서만 허용
-- R1 1탭 중복 이벤트 방지 (300ms 이내 재입력 무시) - 일시멈춤/이어하기 뒤집힘 방지
-
-Even G2 Live Translate v0.1.50
-- R1 1탭: AI 화면에서 즉시 실시간 통역 복귀 (await 제거, 동기 상태 전환)
-- R1 1탭: 통역 중 일시멈춤 / 다시 1탭 이어하기 경로 점검 및 오류 표시
-- 요약 모드 스크롤 하단 이벤트를 R1 1탭으로 오인하지 않도록 분리
-- 진단용 R1 이벤트 토스트/콘솔 로그 추가 (원인 확인 후 제거 예정)
-
-Even G2 Live Translate v0.1.49
-- AI 예상답변 및 AI 추천표현 화면에서 R1 링 1탭 터치 시 실시간 통역 강제 복귀(forceReturnToTranslation) 엔진 탑재
-- 320ms 터치 딜레이 타이머 제거로 R1 링 1회 탭 즉시 반응 보장
-- 통역 화면 강제 덮어쓰기(raw/force) 및 스트림 재활성화로 통역 복귀 체감 보장
-
-Even G2 Live Translate v0.1.48
-- AI 추천표현 4개 확장(캐주얼/정중/간결/대체) 및 1:1 직독직해 매핑
-- 예상답변 및 AI 추천표현 화면에서 R1 링 1탭 터치 시 실시간 통역 모드로 100% 즉시 복귀
-- R1 링 0번(Click) 및 2번(Scroll Down) 터치 디코더 호환성 강화
-
-Even G2 Live Translate v0.1.47
-- R1 링 롱프레스 푸시투토크(PTT) AI 영작 엔진 탑재 (쉬운 구어체 3문장 + 직독직해 한글)
-- R1 링 1회 탭 시 실시간 통역 즉시 이어하기(Resume)
-
-개인용 G2 래퍼 (EvenHub 미게시)
-- index.html : even_g2_live_translate_hud.html 사본 (원본 수정 시 다시 복사)
-- app.json   : g2-microphone 권한 선언 (스키마는 SDK 문서와 대조 필요)
-실행: 로컬 서버(예: npx serve) → evenhub qr 로 QR 생성 → Even Realities 앱에서 스캔
+- v1.1.15: 음성출력 ON/OFF (MacroDroid TTS). Button "🔊 음성출력 OFF/ON" in the action row, OFF at app start. When ON, each card that appears (next, review, pass, dropdown change) reads its first 2 English example sentences via the same MacroDroid trigger as the English coach app (even_tts). Headers, Korean lines and slashes are not read. Turning OFF stops the queue. R1 mapping unchanged (1-tap Next, 2-tap Review, Long Press Pass). Not yet tested on real Even G2 glasses or real MacroDroid.
+- v1.1.14: 복습함/패스함 전체 초기화. Each 목록 screen shows a "전체 초기화" button only in 복습함 or 패스함. It asks for confirmation, then empties that list and removes its resume position. The other list and custom lists are unchanged. Passed words are already hidden from custom lists (checked).
+- v1.1.13: 복습함/패스함 resume. The last word you were on in 복습함 or 패스함 is saved (by word text, slashes ignored) when you move on, and reopening starts from that word. If it was removed, the same position is used (or the first word if out of range). Custom lists are unchanged.
+- v1.1.12: English example chunk reading. Example sentences get slash (/) chunks for 직독직해 (Korean lines and headers unchanged). Saved review/pass keys ignore slashes and spaces, so existing data still matches. Display only; file contents unchanged.
+- v1.1.5: Dynamic custom list registration using uploaded filename; removed hardcoded presets
+- v1.1.6: Multi-file lists kept side by side; same-name replace; file numbers kept; word-header split fixed for "N. word [pos]" format (verified: 옥스포트3000_(1~100) = 100 items, (101~200) = 100 items with #101~#200)
+- v1.1.7: Added ⭐ 복습함 and ✅ 패스함 as selectable lists (item counts shown); dropdown uses tree format (|__ name (n개)); items can be moved back to learning from 복습함/패스함 (복습 해제 / 패스 해제)
+- v1.1.8: Dropdown layout changed: custom lists stay under "📁 내 커스텀 업로드 리스트" only; 복습함 and 패스함 appear below a separator as separate entries
+- v1.1.9: Restored icons in dropdown: ⭐ 복습함 and ✅ 패스함
+- v1.1.10: Item counts shown on 복습함(n) and 패스함(n); dropdown refreshes with counts on every change
+- v1.1.11: Resume per list. The last word shown in a custom list is saved (g2_list_progress); reselecting the list or reopening starts from the word after it. If all words are done, starts from #1.
+\nv1.1.28
+- R1 long press: while listening/thinking, the current word card stays on the glasses (first 5 lines) with a status line added below. Previously the card was replaced by the title only.
